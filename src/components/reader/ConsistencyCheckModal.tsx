@@ -504,14 +504,14 @@ export default function ConsistencyCheckModal({
                         <option value="~z-ai/glm-flash-latest">
                           GLM Flash Latest
                         </option>
-                        <option value="~google/gemini-flash-latest">
-                          Gemini Flash Latest
+                        <option value="~google/gemini-hydrogen-latest">
+                          Gemini Hydrogen Latest
                         </option>
                         {story.model &&
                           story.model !== '~deepseek/deepseek-flash-latest' &&
                           story.model !== '~z-ai/glm-flash-latest' &&
                           story.model !== 'z-ai/glm-5.3-flash' &&
-                          story.model !== '~google/gemini-flash-latest' && (
+                          story.model !== '~google/gemini-hydrogen-latest' && (
                             <option value={story.model}>
                               {story.model} (Story Model)
                             </option>

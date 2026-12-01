@@ -195,8 +195,18 @@ export const useUIStore = create<UIState>((set, get) => ({
       } else if (storyModel === 'z-ai/glm-5.3-flash') {
         storyModel = '~z-ai/glm-flash-latest';
         localStorage.setItem('custom_default_story_model', storyModel);
-      } else if (storyModel === 'google/gemini-3.6-flash') {
-        storyModel = '~google/gemini-flash-latest';
+      } else if (
+        storyModel === 'google/gemini-3.6-flash' ||
+        storyModel === '~google/gemini-flash-latest' ||
+        storyModel === 'google/gemini-flash-latest'
+      ) {
+        storyModel = '~google/gemini-hydrogen-latest';
+        localStorage.setItem('custom_default_story_model', storyModel);
+      } else if (
+        storyModel === '~google/gemini-pro-latest' ||
+        storyModel === 'google/gemini-pro-latest'
+      ) {
+        storyModel = '~google/gemini-neon-latest';
         localStorage.setItem('custom_default_story_model', storyModel);
       } else if (storyModel === 'openai/gpt-chat-latest') {
         storyModel = '~openai/gpt-sol-latest';
@@ -211,8 +221,18 @@ export const useUIStore = create<UIState>((set, get) => ({
       let glossaryModel =
         localStorage.getItem('custom_default_glossary_model') ||
         '~z-ai/glm-flash-latest';
-      if (glossaryModel === 'google/gemini-3.6-flash') {
-        glossaryModel = '~google/gemini-flash-latest';
+      if (
+        glossaryModel === 'google/gemini-3.6-flash' ||
+        glossaryModel === '~google/gemini-flash-latest' ||
+        glossaryModel === 'google/gemini-flash-latest'
+      ) {
+        glossaryModel = '~google/gemini-hydrogen-latest';
+        localStorage.setItem('custom_default_glossary_model', glossaryModel);
+      } else if (
+        glossaryModel === '~google/gemini-pro-latest' ||
+        glossaryModel === 'google/gemini-pro-latest'
+      ) {
+        glossaryModel = '~google/gemini-neon-latest';
         localStorage.setItem('custom_default_glossary_model', glossaryModel);
       } else if (
         glossaryModel === 'z-ai/glm-5.3-flash' ||
@@ -224,8 +244,21 @@ export const useUIStore = create<UIState>((set, get) => ({
       let translationModel =
         localStorage.getItem('custom_default_translation_model') ||
         '~z-ai/glm-flash-latest';
-      if (translationModel === 'google/gemini-3.6-flash') {
-        translationModel = '~google/gemini-flash-latest';
+      if (
+        translationModel === 'google/gemini-3.6-flash' ||
+        translationModel === '~google/gemini-flash-latest' ||
+        translationModel === 'google/gemini-flash-latest'
+      ) {
+        translationModel = '~google/gemini-hydrogen-latest';
+        localStorage.setItem(
+          'custom_default_translation_model',
+          translationModel,
+        );
+      } else if (
+        translationModel === '~google/gemini-pro-latest' ||
+        translationModel === 'google/gemini-pro-latest'
+      ) {
+        translationModel = '~google/gemini-neon-latest';
         localStorage.setItem(
           'custom_default_translation_model',
           translationModel,

@@ -88,6 +88,16 @@ const MODEL_DETAILS: Record<
       'Fast, cost-efficient multimodal reasoning model from OpenAI. Highly responsive chapter pacing and clean pedagogical explanations.',
     languages: 'All supported languages',
   },
+  '~google/gemini-hydrogen-latest': {
+    verdict:
+      'Fast, versatile multimodal reasoning model always redirecting to the latest Google Gemini Hydrogen release. Great balance of speed, clarity, and narrative flow.',
+    languages: 'All supported languages',
+  },
+  '~google/gemini-neon-latest': {
+    verdict:
+      'High-intelligence frontier reasoning model always redirecting to the latest Google Gemini Neon release. Rich narrative depth, strong coherence, and nuanced prose.',
+    languages: 'All supported languages',
+  },
 };
 
 export default function ModelSelectionModal({
