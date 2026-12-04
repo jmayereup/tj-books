@@ -1,8 +1,8 @@
-import { Lock, X } from 'lucide-react';
+import { Lock, LogIn, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { emailSignIn, emailSignUp } from '../../services/auth';
+import { emailSignIn, emailSignUp, googleSignIn } from '../../services/auth';
 import { useAuthStore } from '../../store/authStore';
 
 interface AuthModalProps {
@@ -64,6 +64,24 @@ export default function AuthModal({
       setError(
         err.message || 'Authentication failed. Please check your credentials.',
       );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const result = await googleSignIn();
+      if (result?.user) {
+        useAuthStore.getState().setCurrentUser(result.user);
+        onLogin?.();
+      }
+      onClose();
+    } catch (err: any) {
+      console.error('Google sign in error:', err);
+      setError(err.message || 'Google authentication failed.');
     } finally {
       setLoading(false);
     }
@@ -221,6 +239,26 @@ export default function AuthModal({
               )}
             </button>
           </form>
+
+          {/* Divider */}
+          <div className="relative flex py-1.5 items-center">
+            <div className="flex-grow border-t border-tj-border-main/50"></div>
+            <span className="flex-shrink mx-3 text-[9px] font-bold text-tj-text-muted uppercase tracking-wider">
+              Or
+            </span>
+            <div className="flex-grow border-t border-tj-border-main/50"></div>
+          </div>
+
+          {/* Google Sign In option */}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleGoogleSignIn}
+            className="w-full py-2.5 px-4 border border-tj-border-main hover:bg-tj-bg-recessed text-tj-text-main font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer bg-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <LogIn className="w-3.5 h-3.5 text-tj-text-muted" />
+            <span>Continue with Google</span>
+          </button>
         </div>
       </motion.div>
     </div>
