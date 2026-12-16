@@ -356,6 +356,8 @@ export function useUserData(options: UseUserDataOptions) {
           : prevCreditsUsed,
         monthlyCreditsMonth: thisMonthStr,
         date: todayStr,
+        dailyConvertedChapters: prev.dailyConvertedChapters,
+        dailyConvertedChaptersDate: prev.dailyConvertedChaptersDate,
       };
 
       if (currentUser) {
@@ -370,6 +372,32 @@ export function useUserData(options: UseUserDataOptions) {
       return updated;
     });
   };
+
+  const handleRecordConvertedChapters = useCallback(
+    (chaptersAdded: number) => {
+      if (chaptersAdded <= 0) return;
+      const todayUtc = new Date().toISOString().split('T')[0];
+      setGenerationLimitData((prev) => {
+        const prevConverted =
+          prev.dailyConvertedChaptersDate === todayUtc
+            ? (prev.dailyConvertedChapters ?? 0)
+            : 0;
+        const updated: GenerationLimitData = {
+          ...prev,
+          dailyConvertedChapters: prevConverted + chaptersAdded,
+          dailyConvertedChaptersDate: todayUtc,
+        };
+        if (currentUser) {
+          localStorage.setItem(
+            'generation_limit_data',
+            JSON.stringify(updated),
+          );
+        }
+        return updated;
+      });
+    },
+    [currentUser, setGenerationLimitData],
+  );
 
   const handleSaveWord = async (wordObj: VocabularyTerm) => {
     if (
@@ -890,6 +918,12 @@ export function useUserData(options: UseUserDataOptions) {
                   profile.generationLimitData.monthlyCreditsMonth ??
                   thisMonthStr,
                 date: todayStr,
+                dailyConvertedChapters:
+                  profile.generationLimitData.dailyConvertedChaptersDate ===
+                  todayStr
+                    ? (profile.generationLimitData.dailyConvertedChapters ?? 0)
+                    : 0,
+                dailyConvertedChaptersDate: todayStr,
               };
               setGenerationLimitData(dataWithFallbacks);
               localStorage.setItem(
@@ -905,6 +939,8 @@ export function useUserData(options: UseUserDataOptions) {
                 monthlyCreditsUsed: 0,
                 monthlyCreditsMonth: thisMonthStr,
                 date: todayStr,
+                dailyConvertedChapters: 0,
+                dailyConvertedChaptersDate: todayStr,
               };
               setGenerationLimitData(resetData);
               localStorage.setItem(
@@ -1203,9 +1239,29 @@ export function useUserData(options: UseUserDataOptions) {
             }
           }
 
-          // 4. Sync Paid Tier
+          // 4. Sync Paid Tier & Generation Limit Data
           if (typeof updatedRecord.isPaid === 'boolean') {
             setIsPaid(updatedRecord.isPaid);
+          }
+          if (updatedRecord.generationLimitData) {
+            let parsedGen = updatedRecord.generationLimitData;
+            if (typeof parsedGen === 'string') {
+              try {
+                parsedGen = JSON.parse(parsedGen);
+              } catch {}
+            }
+            if (parsedGen && typeof parsedGen === 'object') {
+              setGenerationLimitData((prev) => {
+                if (JSON.stringify(prev) === JSON.stringify(parsedGen)) {
+                  return prev;
+                }
+                localStorage.setItem(
+                  'generation_limit_data',
+                  JSON.stringify(parsedGen),
+                );
+                return parsedGen;
+              });
+            }
           }
 
           // 5. Sync Reader UI Preferences without circular save
@@ -1286,6 +1342,7 @@ export function useUserData(options: UseUserDataOptions) {
     isUserDataLoaded,
     handleIncrementLookupCount,
     handleIncrementGenerationCount,
+    handleRecordConvertedChapters,
     handleSaveWord,
     handleRemoveSavedWord,
     handleUpdateWordSRS,

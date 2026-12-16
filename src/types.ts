@@ -101,6 +101,25 @@ export interface Story {
   updated?: string;
   embedUrl?: string;
   sourceType?: 'native' | 'gemini_storybook' | 'external';
+  sourceStoryId?: string;
+  editionGroupId?: string;
+  editionKey?: string;
+}
+
+export function buildEditionKey(
+  editionGroupId: string,
+  language: string,
+  cefrLevel: string,
+  translationLanguage?: string,
+): string {
+  const level = cefrLevel.trim().toLowerCase();
+  const lang = language.trim().toLowerCase();
+  const isBilingual = level === 'pre-a1' || level === 'a1';
+  if (isBilingual) {
+    const trans = (translationLanguage || 'english').trim().toLowerCase();
+    return `${editionGroupId.trim()}:${lang}:${level}:${trans}`;
+  }
+  return `${editionGroupId.trim()}:${lang}:${level}`;
 }
 
 export interface Language {
@@ -121,19 +140,72 @@ export const SUPPORTED_LANGUAGES: Language[] = [
   { code: 'zh', name: 'Chinese', flag: '🇨🇳', nativeName: '中文' },
   { code: 'th', name: 'Thai', flag: '🇹🇭', nativeName: 'ภาษาไทย' },
   { code: 'ko', name: 'Korean', flag: '🇰🇷', nativeName: '한국어' },
+  { code: 'ar', name: 'Arabic', flag: '🇸🇦', nativeName: 'العربية' },
+  { code: 'bn', name: 'Bengali', flag: '🇧🇩', nativeName: 'বাংলা' },
+  { code: 'bg', name: 'Bulgarian', flag: '🇧🇬', nativeName: 'Български' },
+  { code: 'ca', name: 'Catalan', flag: '🇪🇸', nativeName: 'Català' },
+  { code: 'hr', name: 'Croatian', flag: '🇭🇷', nativeName: 'Hrvatski' },
+  { code: 'cs', name: 'Czech', flag: '🇨🇿', nativeName: 'Čeština' },
+  { code: 'da', name: 'Danish', flag: '🇩🇰', nativeName: 'Dansk' },
+  { code: 'nl', name: 'Dutch', flag: '🇳🇱', nativeName: 'Nederlands' },
+  { code: 'et', name: 'Estonian', flag: '🇪🇪', nativeName: 'Eesti' },
+  { code: 'tl', name: 'Filipino', flag: '🇵🇭', nativeName: 'Tagalog' },
+  { code: 'fi', name: 'Finnish', flag: '🇫🇮', nativeName: 'Suomi' },
+  { code: 'el', name: 'Greek', flag: '🇬🇷', nativeName: 'Ελληνικά' },
+  { code: 'gu', name: 'Gujarati', flag: '🇮🇳', nativeName: 'ગુજરાતી' },
+  { code: 'he', name: 'Hebrew', flag: '🇮🇱', nativeName: 'עברית' },
+  { code: 'hi', name: 'Hindi', flag: '🇮🇳', nativeName: 'हिन्दी' },
+  { code: 'hu', name: 'Hungarian', flag: '🇭🇺', nativeName: 'Magyar' },
+  { code: 'id', name: 'Indonesian', flag: '🇮🇩', nativeName: 'Bahasa Indonesia' },
+  { code: 'kn', name: 'Kannada', flag: '🇮🇳', nativeName: 'ಕನ್ನಡ' },
+  { code: 'lv', name: 'Latvian', flag: '🇱🇻', nativeName: 'Latviešu' },
+  { code: 'lt', name: 'Lithuanian', flag: '🇱🇹', nativeName: 'Lietuvių' },
+  { code: 'ms', name: 'Malay', flag: '🇲🇾', nativeName: 'Bahasa Melayu' },
+  { code: 'ml', name: 'Malayalam', flag: '🇮🇳', nativeName: 'മലയാളം' },
+  { code: 'mr', name: 'Marathi', flag: '🇮🇳', nativeName: 'मराठी' },
+  { code: 'no', name: 'Norwegian', flag: '🇳🇴', nativeName: 'Norsk' },
+  { code: 'fa', name: 'Persian', flag: '🇮🇷', nativeName: 'فارسی' },
+  { code: 'pl', name: 'Polish', flag: '🇵🇱', nativeName: 'Polski' },
+  { code: 'ro', name: 'Romanian', flag: '🇷🇴', nativeName: 'Română' },
+  { code: 'ru', name: 'Russian', flag: '🇷🇺', nativeName: 'Русский' },
+  { code: 'sr', name: 'Serbian', flag: '🇷🇸', nativeName: 'Српски' },
+  { code: 'sk', name: 'Slovak', flag: '🇸🇰', nativeName: 'Slovenčina' },
+  { code: 'sl', name: 'Slovenian', flag: '🇸🇮', nativeName: 'Slovenščina' },
+  { code: 'sw', name: 'Swahili', flag: '🇰🇪', nativeName: 'Kiswahili' },
+  { code: 'sv', name: 'Swedish', flag: '🇸🇪', nativeName: 'Svenska' },
+  { code: 'ta', name: 'Tamil', flag: '🇮🇳', nativeName: 'தமிழ்' },
+  { code: 'te', name: 'Telugu', flag: '🇮🇳', nativeName: 'తెలుగు' },
+  { code: 'tr', name: 'Turkish', flag: '🇹🇷', nativeName: 'Türkçe' },
+  { code: 'uk', name: 'Ukrainian', flag: '🇺🇦', nativeName: 'Українська' },
+  { code: 'ur', name: 'Urdu', flag: '🇵🇰', nativeName: 'اردو' },
+  { code: 'vi', name: 'Vietnamese', flag: '🇻🇳', nativeName: 'Tiếng Việt' },
 ];
+
+const LANGUAGES_BY_LONGEST_NAME = [...SUPPORTED_LANGUAGES].sort(
+  (a, b) => b.name.length - a.name.length,
+);
 
 export const getLanguageCodeFromName = (
   langName: string | undefined | null,
 ): string => {
   if (!langName) return 'en';
-  const nameLower = langName.toLowerCase();
-  const found = SUPPORTED_LANGUAGES.find(
+  const normalized = langName.trim().toLowerCase();
+  if (!normalized) return 'en';
+
+  const exactMatch = SUPPORTED_LANGUAGES.find(
     (l) =>
-      nameLower.includes(l.name.toLowerCase()) ||
-      l.name.toLowerCase().includes(nameLower),
+      l.code.toLowerCase() === normalized ||
+      l.name.toLowerCase() === normalized ||
+      l.nativeName.toLowerCase() === normalized,
   );
-  return found ? found.code : 'en';
+  if (exactMatch) return exactMatch.code;
+
+  const partialMatch = LANGUAGES_BY_LONGEST_NAME.find(
+    (l) =>
+      normalized.includes(l.name.toLowerCase()) ||
+      l.name.toLowerCase().includes(normalized),
+  );
+  return partialMatch ? partialMatch.code : 'en';
 };
 
 export interface CEFRLevel {
@@ -277,6 +349,8 @@ export interface GenerationLimitData {
   dailyCreditsUsed?: number;
   dailyCreditsDate?: string;
   dailyStoriesCreated?: number;
+  dailyConvertedChapters?: number;
+  dailyConvertedChaptersDate?: string;
   freeModelCount: number;
   monthlyCreditsUsed: number;
   monthlyCreditsMonth: string;

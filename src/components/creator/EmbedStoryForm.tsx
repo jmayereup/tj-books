@@ -21,6 +21,7 @@ interface EmbedStoryFormProps {
   isPublic: boolean;
   setIsPublic: (isPublic: boolean) => void;
   isLoading: boolean;
+  disabled?: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -43,6 +44,7 @@ export default function EmbedStoryForm({
   isPublic,
   setIsPublic,
   isLoading,
+  disabled = false,
   onSubmit,
 }: EmbedStoryFormProps) {
   return (
@@ -208,8 +210,8 @@ export default function EmbedStoryForm({
       {/* Submit Button */}
       <button
         type="submit"
-        disabled={isLoading}
-        className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-sm shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+        disabled={isLoading || disabled}
+        className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-sm shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <Sparkles className="w-4 h-4" />
         {isLoading ? 'Importing Story...' : 'Add Gemini Story to Library'}

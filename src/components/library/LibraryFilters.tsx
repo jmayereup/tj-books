@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, Search, Tag, X } from 'lucide-react';
+import { BookOpen, ChevronDown, Languages, Search, Tag, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CEFR_LEVELS, GENRES, SUPPORTED_LANGUAGES } from '../../types';
 import type { SortBy } from '../../utils/storyFilters';
@@ -51,13 +51,13 @@ export default function LibraryFilters({
     null,
   );
   const [showAllLanguages, setShowAllLanguages] = useState(false);
+  const [languageSearchQuery, setLanguageSearchQuery] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
 
   const DEFAULT_LANG_CODES: readonly string[] = ['en', 'fr', 'es', 'th'];
 
   const orderedLanguages = (() => {
     const defaultLangs: typeof SUPPORTED_LANGUAGES = [];
-    const otherLangs: typeof SUPPORTED_LANGUAGES = [];
     const byCode = new Map(SUPPORTED_LANGUAGES.map((l) => [l.code, l]));
     DEFAULT_LANG_CODES.forEach((code) => {
       const lang = byCode.get(code);
@@ -66,9 +66,9 @@ export default function LibraryFilters({
         byCode.delete(code);
       }
     });
-    for (const lang of byCode.values()) {
-      otherLangs.push(lang);
-    }
+    const otherLangs = Array.from(byCode.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
     return [...defaultLangs, ...otherLangs];
   })();
 
@@ -80,8 +80,16 @@ export default function LibraryFilters({
       ),
   );
   const showAll = showAllLanguages || hasNonDefaultSelection;
+  const trimmedLangSearch = languageSearchQuery.trim().toLowerCase();
   const visibleLanguages = showAll
-    ? orderedLanguages
+    ? orderedLanguages.filter((l) => {
+        if (!trimmedLangSearch) return true;
+        return (
+          l.name.toLowerCase().includes(trimmedLangSearch) ||
+          l.nativeName.toLowerCase().includes(trimmedLangSearch) ||
+          l.code.toLowerCase().includes(trimmedLangSearch)
+        );
+      })
     : orderedLanguages.filter((l) => defaultSet.has(l.code));
 
   const isLanguageActive = filterLanguage.length > 0;
@@ -252,7 +260,33 @@ export default function LibraryFilters({
               </button>
             )}
           </div>
-          <div className="grid grid-cols-4 gap-2">
+          {showAll && (
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-tj-text-muted" />
+              <input
+                type="text"
+                placeholder="Filter languages..."
+                value={languageSearchQuery}
+                onChange={(e) => setLanguageSearchQuery(e.target.value)}
+                className="w-full pl-8 pr-7 py-1.5 bg-tj-bg-card/60 dark:bg-slate-900/30 border border-tj-border-main text-tj-text-main placeholder-tj-text-muted/60 text-[11px] rounded-xl focus:border-tj-primary focus:outline-none"
+              />
+              {languageSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setLanguageSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-tj-text-muted hover:text-tj-text-main cursor-pointer"
+                  aria-label="Clear language filter"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          )}
+          <div
+            className={`grid grid-cols-4 gap-2 ${
+              showAll ? 'max-h-64 overflow-y-auto pr-1' : ''
+            }`}
+          >
             {visibleLanguages.map((lang) => {
               const isSelected = filterLanguage.includes(lang.name);
               return (
@@ -280,16 +314,39 @@ export default function LibraryFilters({
                 </button>
               );
             })}
+            {showAll && visibleLanguages.length === 0 && (
+              <div className="col-span-4 py-4 text-center text-[11px] text-tj-text-muted">
+                No languages match &ldquo;{languageSearchQuery}&rdquo;.
+              </div>
+            )}
           </div>
           <button
             type="button"
-            onClick={() => setShowAllLanguages((prev) => !prev)}
+            onClick={() => {
+              setShowAllLanguages((prev) => {
+                const next = !prev;
+                if (!next) setLanguageSearchQuery('');
+                return next;
+              });
+            }}
             className="w-full py-1.5 px-3 rounded-xl border border-dashed border-tj-border-main text-[11px] font-semibold text-tj-text-muted hover:text-tj-primary hover:border-tj-primary/50 transition-all cursor-pointer text-center bg-transparent"
           >
             {showAll
               ? 'Show Less'
               : `Show More Languages (${orderedLanguages.length - DEFAULT_LANG_CODES.length})`}
           </button>
+          <div className="flex items-start sm:items-center gap-2 px-3 py-2 rounded-xl bg-tj-primary-light/60 dark:bg-tj-primary-light/10 border border-tj-primary/20 text-[11px] text-tj-text-main">
+            <Languages className="w-3.5 h-3.5 text-tj-primary shrink-0 mt-0.5 sm:mt-0" />
+            <p className="leading-snug">
+              <span className="font-semibold">
+                Any book can be translated to your language and level.
+              </span>{' '}
+              <span className="text-tj-text-muted">
+                Open any book or its preview and click{' '}
+                <strong className="text-tj-text-main">Convert</strong>.
+              </span>
+            </p>
+          </div>
         </div>
 
         {/* CEFR Level Quick Filters */}

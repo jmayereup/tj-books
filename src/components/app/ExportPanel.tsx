@@ -47,7 +47,7 @@ export default function ExportPanel({
 
   // Always render the compact "Download" banner in the page flow
   const triggerBanner = (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-50 dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 gap-3 w-full md:w-auto md:min-w-[320px]">
+    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-50 dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 gap-3 w-full h-full">
       <div className="flex items-center gap-3">
         <div className="p-2 bg-tj-primary-light dark:bg-tj-primary-light/10 rounded-xl text-tj-primary dark:text-tj-primary-hover shrink-0">
           <Download className="w-5 h-5" />

@@ -1,4 +1,11 @@
-import { BookText, Globe, ShieldAlert, Sparkles } from 'lucide-react';
+import {
+  BookText,
+  Globe,
+  KeyRound,
+  Languages,
+  ShieldAlert,
+  Sparkles,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type React from 'react';
 import { useEffect, useState } from 'react';
@@ -13,7 +20,10 @@ import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 import { SUPPORTED_LANGUAGES } from '../types';
 import { buildApiHeaders, getModelThinkingSupport } from '../utils/modelUtils';
-import { checkGenerationPermission } from '../utils/permissionUtils';
+import {
+  canCreateNewBooks,
+  checkGenerationPermission,
+} from '../utils/permissionUtils';
 import {
   calculateEstimatedUsage,
   getRecommendedWordCount,
@@ -68,6 +78,8 @@ interface StoryConfigFormProps {
   dailyCreditsUsed?: number;
   dailyStoriesCreated?: number;
   onLogin?: (mode?: 'signin' | 'signup') => void;
+  onOpenSettings?: () => void;
+  onBrowseLibrary?: () => void;
 }
 
 export default function StoryConfigForm({
@@ -79,6 +91,8 @@ export default function StoryConfigForm({
   dailyCreditsUsed = 0,
   dailyStoriesCreated = 0,
   onLogin,
+  onOpenSettings,
+  onBrowseLibrary,
 }: StoryConfigFormProps) {
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
   const defaultStoryModel = useUIStore((state) => state.defaultStoryModel);
@@ -685,6 +699,23 @@ export default function StoryConfigForm({
   };
 
   const handleCreateFromScratch = () => {
+    const denied = checkGenerationPermission(
+      selectedModel,
+      isPaid,
+      isAdmin,
+      customOpenRouterKey,
+      freeModelCount,
+      dailyCreditsUsed,
+      0,
+      1,
+      currentUser?.emailVerified ?? true,
+      dailyStoriesCreated,
+      true,
+    );
+    if (denied) {
+      setDraftError(`${denied.title}: ${denied.message}`);
+      return;
+    }
     setDraftStoryId('');
     setDraftTitle('');
     setDraftDescription('');
@@ -694,6 +725,12 @@ export default function StoryConfigForm({
     setIsScratchMode(true);
     setShowOutlineReview(true);
   };
+
+  const hasCreationAccess = canCreateNewBooks(
+    isAdmin,
+    isPaid,
+    customOpenRouterKey,
+  );
 
   const est = calculateEstimatedUsage(
     totalChapters,
@@ -748,6 +785,46 @@ export default function StoryConfigForm({
               </div>
             )}
 
+            {/* Free-tier notice: Book creation requires BYOK, conversions are free */}
+            {currentUser && !hasCreationAccess && (
+              <div className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold text-amber-900 dark:text-amber-200 text-sm">
+                      Creating New Books Requires an OpenRouter API Key
+                    </p>
+                    <p className="text-amber-800/90 dark:text-amber-200/80 leading-relaxed">
+                      Free accounts cannot create new books from scratch, but you can{' '}
+                      <strong>convert any existing library book</strong> into another language or CEFR reading level (up to 10 chapters per day).
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pl-6">
+                  {onBrowseLibrary && (
+                    <button
+                      type="button"
+                      onClick={onBrowseLibrary}
+                      className="px-3.5 py-2 rounded-xl bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Languages className="w-3.5 h-3.5" />
+                      <span>Browse Library to Convert</span>
+                    </button>
+                  )}
+                  {onOpenSettings && (
+                    <button
+                      type="button"
+                      onClick={onOpenSettings}
+                      className="px-3.5 py-2 rounded-xl border border-tj-border-main bg-tj-bg-card hover:bg-tj-bg-recessed text-tj-text-main font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Configure OpenRouter Key</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Creation Mode Toggle */}
             <div className="flex p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl mb-6 border border-slate-200/60 dark:border-slate-700/60">
               <button
@@ -796,6 +873,7 @@ export default function StoryConfigForm({
                 isPublic={isPublic}
                 setIsPublic={setIsPublic}
                 isLoading={isLoading}
+                disabled={!hasCreationAccess}
                 onSubmit={handleImportGeminiSubmit}
               />
             ) : (
@@ -887,6 +965,7 @@ export default function StoryConfigForm({
                   currentUser={currentUser}
                   isDraftingOutline={isDraftingOutline}
                   isLoading={isLoading}
+                  disabled={!hasCreationAccess}
                   onCreateFromScratch={handleCreateFromScratch}
                   onLogin={onLogin}
                 />

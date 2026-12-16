@@ -1,13 +1,12 @@
 /**
- * Generation permission checker.
+ * Generation and conversion permission helpers.
  *
- * Replaces the guard blocks that check tier quotas and locks.
- *
- * Returns null when the user is allowed to generate, or a { title, message }
- * object describing why they are not.
+ * Free users (non-Admin, non-Paid, non-BYOK) cannot create new books from scratch,
+ * but can convert existing public library books up to 10 chapters per UTC day.
  */
 
-import { FREE_MODEL_IDS } from '../constants/models';
+import { FREE_DAILY_CONVERSION_CHAPTER_LIMIT } from '../constants/models';
+import type { GenerationLimitData } from '../types';
 
 export interface PermissionDenied {
   title: string;
@@ -15,69 +14,92 @@ export interface PermissionDenied {
 }
 
 /**
- * Checks whether the current user is allowed to trigger a generation call.
- *
- * @param modelId              The model ID selected for the story.
- * @param isPaid               Whether the user is on the paid tier.
- * @param isAdmin              Whether the user is the Super Admin.
- * @param customOpenRouterKey  Custom OpenRouter API key.
- * @param freeModelCount       Chapters generated today on Free models.
- * @param dailyCreditsUsed     Daily credits spent so far by this user.
- * @param estimatedCreditsCost The estimated cost of the requested generation in credits.
- * @param chaptersToAdd        Number of chapters requested to generate.
- * @param isEmailVerified      Whether the user's email is verified.
- * @param dailyStoriesCreated  Number of new stories created today.
- * @param isNewStory           Whether this generation starts a new story/book.
- * @returns `null` if permitted, or a `PermissionDenied` reason if blocked.
+ * Returns true if the user can create brand-new books (Admin, Paid, or BYOK).
  */
-export const checkGenerationPermission = (
-  modelId: string | undefined,
-  _isPaid: boolean,
+export const canCreateNewBooks = (
   isAdmin: boolean,
+  isPaid: boolean,
   customOpenRouterKey: string,
-  _freeModelCount: number,
-  dailyCreditsUsed: number,
-  estimatedCreditsCost: number,
-  _chaptersToAdd: number,
-  _isEmailVerified: boolean = true,
-  dailyStoriesCreated: number = 0,
-  isNewStory: boolean = false,
+): boolean => isAdmin || isPaid || Boolean(customOpenRouterKey?.trim());
+
+/**
+ * Returns the number of chapters the user has converted today (UTC date).
+ */
+export const getDailyConvertedChaptersUsed = (
+  data?: GenerationLimitData | null,
+): number => {
+  if (!data) return 0;
+  const todayUtc = new Date().toISOString().split('T')[0];
+  if (data.dailyConvertedChaptersDate === todayUtc) {
+    return Number(data.dailyConvertedChapters) || 0;
+  }
+  return 0;
+};
+
+/**
+ * Returns remaining daily converted chapters for a free user (0..10).
+ */
+export const getRemainingFreeConversionChapters = (
+  data?: GenerationLimitData | null,
+): number =>
+  Math.max(
+    0,
+    FREE_DAILY_CONVERSION_CHAPTER_LIMIT - getDailyConvertedChaptersUsed(data),
+  );
+
+/**
+ * Checks whether the current user is allowed to convert existing library books.
+ * Returns null when permitted, or a { title, message } error when blocked.
+ */
+export const checkConversionPermission = (
+  isAdmin: boolean,
+  isPaid: boolean,
+  customOpenRouterKey: string,
+  generationLimitData?: GenerationLimitData | null,
 ): PermissionDenied | null => {
-  // 1. Super Admin or users with their own API key have unlimited generations
-  // (BYOK users use their own key only, bypassing the system pool entirely)
-  if (isAdmin || customOpenRouterKey) {
+  if (canCreateNewBooks(isAdmin, isPaid, customOpenRouterKey)) {
     return null;
   }
 
-  // 2. Free non-BYOK tier: restrict to free tier models only (GLM Flash Latest & Muse Spark 1.3 Contributor)
-  const isFreeModel =
-    !!modelId && (FREE_MODEL_IDS.has(modelId) || modelId.endsWith(':free'));
-
-  if (!isFreeModel) {
+  const remaining = getRemainingFreeConversionChapters(generationLimitData);
+  if (remaining <= 0) {
     return {
-      title: 'Frontier Model Locked',
+      title: 'Daily Conversion Limit Reached',
       message:
-        'Free tier accounts can only generate stories using Free Tier models (GLM Flash Latest or Muse Spark 1.3 Contributor). Configure your own OpenRouter API key in Settings to use frontier models.',
-    };
-  }
-
-  // 3. Free non-BYOK tier: allow up to 2 books per day
-  if (isNewStory && dailyStoriesCreated >= 2) {
-    return {
-      title: 'Daily Book Limit Reached',
-      message:
-        'Free tier accounts can generate up to 2 books per day (up to 10 chapters each). Add your own OpenRouter API key in Settings for unlimited generations, or come back tomorrow!',
-    };
-  }
-
-  // 4. Regular users using system key get 25 daily credits across all models
-  if (dailyCreditsUsed + estimatedCreditsCost > 25) {
-    const remaining = Math.max(0, 25 - dailyCreditsUsed);
-    return {
-      title: 'Daily Credits Limit Reached',
-      message: `Generating this would cost ${estimatedCreditsCost} credit(s), which exceeds your remaining daily allocation of ${remaining} credit(s). All users receive 25 credits/day. Configure your own OpenRouter API key in Settings for unlimited generations.`,
+        'Free accounts can convert up to 10 chapters per day. Come back tomorrow to convert more, or add your own OpenRouter API key in Settings for unlimited conversions.',
     };
   }
 
   return null;
+};
+
+/**
+ * Checks whether the current user is allowed to trigger a new-book or chapter-creation call.
+ *
+ * Returns `null` if permitted, or a `PermissionDenied` reason if blocked.
+ */
+export const checkGenerationPermission = (
+  _modelId: string | undefined,
+  isPaid: boolean,
+  isAdmin: boolean,
+  customOpenRouterKey: string,
+  _freeModelCount: number = 0,
+  _dailyCreditsUsed: number = 0,
+  _estimatedCreditsCost: number = 0,
+  _chaptersToAdd: number = 0,
+  _isEmailVerified: boolean = true,
+  _dailyStoriesCreated: number = 0,
+  _isNewStory: boolean = false,
+): PermissionDenied | null => {
+  // Admin, Paid, or users with their own OpenRouter API key can create new books/chapters
+  if (canCreateNewBooks(isAdmin, isPaid, customOpenRouterKey)) {
+    return null;
+  }
+
+  // Free non-BYOK tier: cannot create new books or write new chapters
+  return {
+    title: 'OpenRouter API Key Required',
+    message:
+      'Free accounts can convert existing library books (up to 10 chapters/day) but cannot create new books. Add your own OpenRouter API key in Settings to generate new books.',
+  };
 };

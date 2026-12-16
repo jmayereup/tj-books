@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 interface ChapterGenerationToastProps {
   isGenerating: boolean;
   isAutoGenerating: boolean;
+  activeJobMode?: 'initiate' | 'auto-remaining' | 'convert' | null;
   generationLogs: string[];
   generationStatus: string;
   handleCancelGeneration: () => void;
@@ -12,6 +13,7 @@ interface ChapterGenerationToastProps {
 export default function ChapterGenerationToast({
   isGenerating,
   isAutoGenerating,
+  activeJobMode,
   generationLogs,
   generationStatus,
   handleCancelGeneration,
@@ -20,6 +22,12 @@ export default function ChapterGenerationToast({
 
   // Dynamically determine the header title based on status/type
   const getHeaderTitle = () => {
+    if (
+      activeJobMode === 'convert' ||
+      generationStatus.toLowerCase().includes('convert')
+    ) {
+      return 'Converting Book';
+    }
     if (isAutoGenerating) return 'Auto-Writing Chapters';
     if (generationStatus.toLowerCase().includes('regenerat')) {
       return 'Regenerating Chapter';

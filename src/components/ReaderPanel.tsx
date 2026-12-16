@@ -29,6 +29,7 @@ import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
 import {
   type Chapter,
+  type GenerationLimitData,
   getAverageRating,
   getLanguageCodeFromName,
   getLineHeightMultiplier,
@@ -195,6 +196,8 @@ interface ReaderPanelProps {
   onExit?: () => void;
   isGeneratingCover?: boolean;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
+  onContinueConversion?: (story: Story) => Promise<void>;
+  generationLimitData?: GenerationLimitData;
 }
 
 export default function ReaderPanel({
@@ -239,6 +242,8 @@ export default function ReaderPanel({
   syncChangesToDatabase,
   onExit,
   isGeneratingCover = false,
+  onContinueConversion,
+  generationLimitData,
 }: ReaderPanelProps) {
   const readerRef = useRef<HTMLDivElement>(null);
   const translationTargetLanguage = useUIStore(
@@ -1820,6 +1825,10 @@ export default function ReaderPanel({
           highlights={highlights}
           onJumpToHighlight={handleJumpToHighlight}
           onDeleteHighlight={removeHighlight}
+          onContinueConversion={onContinueConversion}
+          generationLimitData={generationLimitData}
+          onOpenSettings={onOpenSettings}
+          onOpenAuth={onOpenAuth}
         />
       )}
 
@@ -2093,6 +2102,7 @@ export default function ReaderPanel({
                       activeChapterIndex={activeChapterIndex}
                       onSelectChapter={onSelectChapter}
                       onGenerateNextChapter={onGenerateNextChapter}
+                      onContinueConversion={onContinueConversion}
                       isLoadingNext={isLoadingNext}
                       isAutoGeneratingRemaining={isAutoGeneratingRemaining}
                       isPaid={isPaid}
@@ -2592,6 +2602,7 @@ export default function ReaderPanel({
                         activeChapterIndex={activeChapterIndex}
                         onSelectChapter={onSelectChapter}
                         onGenerateNextChapter={onGenerateNextChapter}
+                        onContinueConversion={onContinueConversion}
                         isLoadingNext={isLoadingNext}
                         isAutoGeneratingRemaining={isAutoGeneratingRemaining}
                         isPaid={isPaid}
@@ -2625,6 +2636,7 @@ export default function ReaderPanel({
                       activeChapterIndex={activeChapterIndex}
                       onSelectChapter={onSelectChapter}
                       onGenerateNextChapter={onGenerateNextChapter}
+                      onContinueConversion={onContinueConversion}
                       isLoadingNext={isLoadingNext}
                       isAutoGeneratingRemaining={isAutoGeneratingRemaining}
                       isPaid={isPaid}

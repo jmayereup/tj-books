@@ -16,6 +16,7 @@
     "migrate:highlights-schema": "tsx migrate_highlights_schema.ts",
     "migrate:ratings-schema": "tsx migrate_ratings_schema.ts",
     "migrate:embed-schema": "tsx migrate_embed_story_schema.ts",
+    "migrate:editions-schema": "tsx migrate_story_editions_schema.ts",
     "migrate:story-indexes": "tsx migrate_story_indexes.ts",
     "flag-copyright:dry": "tsx migrate_copyright_flags.ts --dry",
     "flag-copyright": "tsx migrate_copyright_flags.ts",

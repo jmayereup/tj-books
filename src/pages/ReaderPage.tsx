@@ -1,4 +1,11 @@
-import { BookMarked, Globe, Lock, Share2, ShieldAlert } from 'lucide-react';
+import {
+  BookMarked,
+  Globe,
+  Languages,
+  Lock,
+  Share2,
+  ShieldAlert,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import ExportPanel from '../components/app/ExportPanel';
@@ -9,6 +16,7 @@ import ReadingSyncPrompt from '../components/reader/ReadingSyncPrompt';
 import ShareStoryModal from '../components/reader/ShareStoryModal';
 import type { IUser } from '../services/types';
 import {
+  type GenerationLimitData,
   getLanguageCodeFromName,
   type Story,
   type VocabularyTerm,
@@ -97,6 +105,9 @@ interface ReaderPageProps {
   isSyncing?: boolean;
   syncChangesToDatabase?: () => Promise<void>;
   isGeneratingCover?: boolean;
+  onOpenConvertModal?: (story: Story) => void;
+  onContinueConversion?: (story: Story) => Promise<void>;
+  generationLimitData?: GenerationLimitData;
 }
 
 export default function ReaderPage({
@@ -158,6 +169,9 @@ export default function ReaderPage({
   dirty = false,
   isSyncing = false,
   syncChangesToDatabase,
+  onOpenConvertModal,
+  onContinueConversion,
+  generationLimitData,
 }: ReaderPageProps) {
   const [showShareModal, setShowShareModal] = useState(false);
 
@@ -187,6 +201,14 @@ export default function ReaderPage({
       </div>
     );
   }
+
+  const canConvertStory = Boolean(
+    onOpenConvertModal &&
+      selectedStory.isPublic !== false &&
+      selectedStory.copyrightFlag !== true &&
+      !selectedStory.embedUrl &&
+      (selectedStory.chapters?.length ?? 0) > 0,
+  );
 
   return (
     <article className="space-y-6">
@@ -332,7 +354,42 @@ export default function ReaderPage({
                 </p>
               )}
             </div>
-            <aside aria-label="Story download options">
+          </div>
+
+          <div
+            className={
+              canConvertStory ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : 'w-full'
+            }
+          >
+            {canConvertStory && (
+              <aside aria-label="Convert book language or level" className="w-full">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-50 dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 gap-3 w-full h-full">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 bg-tj-primary-light dark:bg-tj-primary-light/10 rounded-xl text-tj-primary dark:text-tj-primary-hover shrink-0">
+                      <Languages className="w-5 h-5" />
+                    </div>
+                    <div className="text-left select-none">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Convert Language or Level
+                      </p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-normal font-medium">
+                        Translate or adapt this book to your language &amp; CEFR level.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenConvertModal?.(selectedStory)}
+                    className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-tj-primary hover:bg-tj-primary-hover dark:bg-tj-primary dark:hover:bg-tj-primary-hover text-tj-bg-main dark:text-tj-bg-main py-2 px-4 rounded-xl text-xs font-semibold select-none transition-all cursor-pointer active:scale-98 shrink-0"
+                  >
+                    <span>Convert</span>
+                  </button>
+                </div>
+              </aside>
+            )}
+
+            <aside aria-label="Story download options" className="w-full">
               <ExportPanel
                 selectedStory={selectedStory}
                 showExportMenu={showExportMenu}
@@ -415,6 +472,8 @@ export default function ReaderPage({
         isSyncing={isSyncing}
         syncChangesToDatabase={syncChangesToDatabase}
         isGeneratingCover={isGeneratingCover}
+        onContinueConversion={onContinueConversion}
+        generationLimitData={generationLimitData}
         onExit={() => setSelectedStory(null)}
       />
 

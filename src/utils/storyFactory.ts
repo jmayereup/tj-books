@@ -89,6 +89,8 @@ export const buildStory = (params: StoryCreationParams): Story => {
   }
   if (config.embedUrl) newStory.embedUrl = config.embedUrl;
   if (config.sourceType) newStory.sourceType = config.sourceType;
+  if (config.sourceStoryId) newStory.sourceStoryId = config.sourceStoryId;
+  if (config.editionGroupId) newStory.editionGroupId = config.editionGroupId;
 
   return cleanCompletedStory(newStory);
 };

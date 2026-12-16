@@ -1,4 +1,4 @@
-import { BookOpen, Globe } from 'lucide-react';
+import { BookOpen, Check, Globe } from 'lucide-react';
 import { motion } from 'motion/react';
 import type React from 'react';
 import { CEFR_LEVELS, SUPPORTED_LANGUAGES } from '../../types';
@@ -10,6 +10,7 @@ interface CefrLevelSelectorProps {
   language: string;
   translationTargetLanguage: string | null;
   onTranslationTargetLanguageChange: (language: string) => void;
+  existingLevels?: Set<string>;
 }
 
 export default function CefrLevelSelector({
@@ -18,6 +19,7 @@ export default function CefrLevelSelector({
   language,
   translationTargetLanguage,
   onTranslationTargetLanguageChange,
+  existingLevels,
 }: CefrLevelSelectorProps) {
   const selectedLevelObj = CEFR_LEVELS.find((l) => l.code === cefrLevel);
 
@@ -30,18 +32,32 @@ export default function CefrLevelSelector({
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         {CEFR_LEVELS.map((level) => {
           const isSelected = cefrLevel === level.code;
+          const alreadyExists = Boolean(existingLevels?.has(level.code));
           return (
             <button
               key={level.code}
               type="button"
               onClick={() => onLevelChange(level.code)}
-              className={`p-3 border rounded-xl text-center transition-all duration-200 flex items-center justify-center cursor-pointer font-mono font-bold text-sm tracking-wide ${
+              title={
+                alreadyExists
+                  ? `${level.code} edition already exists in the library`
+                  : undefined
+              }
+              className={`relative p-3 border rounded-xl text-center transition-all duration-200 flex items-center justify-center cursor-pointer font-mono font-bold text-sm tracking-wide ${
                 isSelected
                   ? `${getCefrBadgeStyle(level.code)} border-tj-primary ring-2 ring-tj-primary/20`
                   : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-tj-bg-card text-slate-700 dark:text-slate-355'
               }`}
             >
-              {level.code}
+              <span>{level.code}</span>
+              {alreadyExists && (
+                <span
+                  className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-xs"
+                  aria-hidden="true"
+                >
+                  <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                </span>
+              )}
             </button>
           );
         })}

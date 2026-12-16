@@ -1,4 +1,10 @@
-import { ChevronLeft, ChevronRight, Loader2, Sparkles } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Languages,
+  Loader2,
+  Sparkles,
+} from 'lucide-react';
 import type { Story } from '../../types';
 
 interface ChapterNavigationBarProps {
@@ -6,6 +12,7 @@ interface ChapterNavigationBarProps {
   activeChapterIndex: number;
   onSelectChapter: (index: number) => void;
   onGenerateNextChapter: (chapterGuidance?: string) => void;
+  onContinueConversion?: (story: Story) => Promise<void>;
   isLoadingNext: boolean;
   isAutoGeneratingRemaining: boolean;
   isPaid: boolean;
@@ -17,6 +24,7 @@ export default function ChapterNavigationBar({
   activeChapterIndex,
   onSelectChapter,
   onGenerateNextChapter,
+  onContinueConversion,
   isLoadingNext,
   isAutoGeneratingRemaining,
   isPaid,
@@ -54,6 +62,27 @@ export default function ChapterNavigationBar({
             <ChevronRight className="w-4 h-4" />
           </button>
         ) : canWriteNextChapter ? (
+          story.sourceStoryId ? (
+            <button
+              type="button"
+              disabled={isLoadingNext || isAutoGeneratingRemaining || !onContinueConversion}
+              onClick={() => onContinueConversion?.(story)}
+              className="flex items-center gap-2 rounded-xl border border-tj-border-main bg-tj-primary-light px-4 py-2 text-xs font-semibold text-tj-text-muted transition-colors duration-200 hover:bg-tj-primary-border hover:text-tj-text-main disabled:cursor-not-allowed disabled:opacity-30 cursor-pointer"
+              title="Convert remaining chapters"
+            >
+              {isLoadingNext || isAutoGeneratingRemaining ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Converting...</span>
+                </>
+              ) : (
+                <>
+                  <span>Convert Remaining</span>
+                  <Languages className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          ) : (
           <button
             disabled={isLoadingNext || isAutoGeneratingRemaining}
             onClick={() => onGenerateNextChapter()}
@@ -77,6 +106,7 @@ export default function ChapterNavigationBar({
               </>
             )}
           </button>
+          )
         ) : (
           <button
             type="button"

@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import type { Story } from '../types';
+import { getLanguageCodeFromName, type Story } from '../types';
 import { getStoryCoverUrls } from './coverUtils';
 import { getModelDisplayName } from './modelUtils';
 import { segmentText } from './segmenter';
@@ -21,21 +21,6 @@ function escapeXml(unsafe: string): string {
         return c;
     }
   });
-}
-
-function getLanguageCodeFromName(langName: string): string {
-  const nameLower = langName.toLowerCase();
-  if (nameLower.includes('spanish')) return 'es';
-  if (nameLower.includes('french')) return 'fr';
-  if (nameLower.includes('german')) return 'de';
-  if (nameLower.includes('italian')) return 'it';
-  if (nameLower.includes('portuguese')) return 'pt';
-  if (nameLower.includes('english')) return 'en';
-  if (nameLower.includes('japanese')) return 'ja';
-  if (nameLower.includes('chinese')) return 'zh';
-  if (nameLower.includes('thai')) return 'th';
-  if (nameLower.includes('korean')) return 'ko';
-  return 'en';
 }
 
 function formatInlineMarkdownToHtml(str: string): string {

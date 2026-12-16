@@ -212,6 +212,9 @@ export async function refreshStoriesMetadataCache(_forceAll = false) {
           updated: record.updated || record.updatedAt || '',
           embedUrl: record.embedUrl || undefined,
           sourceType: record.sourceType || undefined,
+          sourceStoryId: record.sourceStoryId || undefined,
+          editionGroupId: record.editionGroupId || undefined,
+          editionKey: record.editionKey || undefined,
         };
       });
 
@@ -339,6 +342,9 @@ export async function getStoriesMetadata(options: any = {}): Promise<any[]> {
           updated: record.updated || record.updatedAt || '',
           embedUrl: record.embedUrl || undefined,
           sourceType: record.sourceType || undefined,
+          sourceStoryId: record.sourceStoryId || undefined,
+          editionGroupId: record.editionGroupId || undefined,
+          editionKey: record.editionKey || undefined,
         };
         updateStoriesMetadataCache(
           [

@@ -6,6 +6,7 @@ interface StoryCreationActionsProps {
   currentUser: any;
   isDraftingOutline: boolean;
   isLoading: boolean;
+  disabled?: boolean;
   onCreateFromScratch: () => void;
   onLogin?: (mode?: 'signin' | 'signup') => void;
 }
@@ -15,10 +16,11 @@ export default function StoryCreationActions({
   currentUser,
   isDraftingOutline,
   isLoading,
+  disabled = false,
   onCreateFromScratch,
   onLogin,
 }: StoryCreationActionsProps) {
-  const isDisabled = !currentUser || isDraftingOutline || isLoading;
+  const isDisabled = !currentUser || isDraftingOutline || isLoading || disabled;
 
   return (
     <>

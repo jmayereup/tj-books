@@ -36,6 +36,8 @@ interface CreatePageProps {
   isPaid: boolean;
   generationLimitData: GenerationLimitData;
   onLogin?: (mode?: 'signin' | 'signup') => void;
+  onOpenSettings?: () => void;
+  onBrowseLibrary?: () => void;
 }
 
 export default function CreatePage({
@@ -46,6 +48,8 @@ export default function CreatePage({
   isPaid,
   generationLimitData,
   onLogin,
+  onOpenSettings,
+  onBrowseLibrary,
 }: CreatePageProps) {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -77,6 +81,8 @@ export default function CreatePage({
           dailyCreditsUsed={generationLimitData.dailyCreditsUsed ?? 0}
           dailyStoriesCreated={generationLimitData.dailyStoriesCreated ?? 0}
           onLogin={onLogin}
+          onOpenSettings={onOpenSettings}
+          onBrowseLibrary={onBrowseLibrary}
         />
       )}
     </div>

@@ -18,10 +18,12 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_CONVERSION_MODEL } from '../constants/models';
 import { createStory, dbService } from '../services/db';
+import { saveStory as saveStoryToOffline } from '../services/storage/offlineStorage';
 import type { IUser } from '../services/types';
 import { useUIStore } from '../store/uiStore';
-import type { Chapter, Story } from '../types';
+import type { Chapter, GenerationLimitData, Story } from '../types';
 import {
   calculateChapterCreditCost,
   calculateInitialCreditEstimate,
@@ -31,7 +33,11 @@ import {
 } from '../utils/creditCalculation';
 import { fetchWithRetry, sleep } from '../utils/fetchWithRetry';
 import { buildApiHeaders, getModelBaseName } from '../utils/modelUtils';
-import { checkGenerationPermission } from '../utils/permissionUtils';
+import {
+  canCreateNewBooks,
+  checkConversionPermission,
+  checkGenerationPermission,
+} from '../utils/permissionUtils';
 import { buildStory, generatePocketBaseId } from '../utils/storyFactory';
 
 // ---------------------------------------------------------------------------
@@ -61,6 +67,20 @@ export interface StoryConfig {
   copyrightFlagReason?: string;
   embedUrl?: string;
   sourceType?: 'native' | 'gemini_storybook' | 'external';
+  sourceStoryId?: string;
+  editionGroupId?: string;
+}
+
+export interface ConvertBookConfig {
+  language: string;
+  cefrLevel: string;
+  translationLanguage?: string;
+  chapterLength?: number;
+  model?: string;
+  coverModel?: string;
+  thinkingLevel?: string;
+  thinkingBudget?: number;
+  temperature?: number;
 }
 
 export interface GenerationOptions {
@@ -72,10 +92,18 @@ export interface GenerationOptions {
   monthlyCreditsUsed: number;
   dailyCreditsUsed?: number;
   dailyStoriesCreated?: number;
+  generationLimitData?: GenerationLimitData;
   onGenerationSuccess?: (
     modelId: string,
     creditsCost: number,
     isNewStory?: boolean,
+  ) => void;
+  onConvertedChaptersSynced?: (chaptersAdded: number) => void;
+  onConversionSynced?: (
+    story: Story,
+    isNewStory: boolean,
+    isCompleted: boolean,
+    requestedCoverModel?: string,
   ) => void;
   /** Currently open story (needed for next-chapter / auto-generate). */
   selectedStory: Story | null;
@@ -99,6 +127,7 @@ export interface UseStoryGenerationReturn {
   isGenerating: boolean;
   isAutoGenerating: boolean;
   isAutoGenerationPaused: boolean;
+  activeJobMode: 'initiate' | 'auto-remaining' | 'convert' | null;
   generationLogs: string[];
   generationStatus: string;
   isGeneratingGlossary: boolean;
@@ -106,6 +135,11 @@ export interface UseStoryGenerationReturn {
   glossaryStatus: string;
   glossaryError: string | null;
   handleInitiateStory: (config: StoryConfig) => Promise<void>;
+  handleConvertStory: (
+    sourceStory: Story,
+    config: ConvertBookConfig,
+  ) => Promise<void>;
+  handleContinueConversion: (targetStory: Story) => Promise<void>;
   handleGenerateNextChapter: (chapterGuidance?: string) => Promise<void>;
   handleRegenerateChapter: (
     chapterIndex: number,
@@ -124,7 +158,7 @@ export interface UseStoryGenerationReturn {
 
 interface ServerStoryJobSnapshot {
   storyId: string;
-  mode: 'initiate' | 'auto-remaining';
+  mode: 'initiate' | 'auto-remaining' | 'convert';
   status: 'running' | 'completed' | 'failed' | 'canceled';
   statusMessage: string;
   logs: string[];
@@ -173,7 +207,10 @@ export const useStoryGeneration = (
     monthlyCreditsUsed,
     dailyCreditsUsed = 0,
     dailyStoriesCreated = 0,
+    generationLimitData,
     onGenerationSuccess,
+    onConvertedChaptersSynced,
+    onConversionSynced,
     selectedStory,
     stories,
     showAlert,
@@ -186,6 +223,9 @@ export const useStoryGeneration = (
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAutoGenerating, setIsAutoGenerating] = useState(false);
   const [isAutoGenerationPaused, setIsAutoGenerationPaused] = useState(false);
+  const [activeJobMode, setActiveJobMode] = useState<
+    'initiate' | 'auto-remaining' | 'convert' | null
+  >(null);
   const [generationLogs, setGenerationLogs] = useState<string[]>([]);
   const [generationStatus, setGenerationStatus] = useState<string>('');
   const [isGeneratingGlossary, setIsGeneratingGlossary] = useState(false);
@@ -211,18 +251,27 @@ export const useStoryGeneration = (
 
   const observeServerJob = async (params: {
     storyId: string;
-    mode: 'initiate' | 'auto-remaining';
+    mode: 'initiate' | 'auto-remaining' | 'convert';
     baseStory: Story;
     initialChapterCount: number;
     isNewStory: boolean;
+    requestedCoverModel?: string;
   }): Promise<void> => {
-    const { storyId, mode, baseStory, initialChapterCount, isNewStory } = params;
+    const {
+      storyId,
+      mode,
+      baseStory,
+      initialChapterCount,
+      isNewStory,
+      requestedCoverModel,
+    } = params;
 
     pollAbortControllerRef.current?.abort();
     const pollController = new AbortController();
     pollAbortControllerRef.current = pollController;
     const pollSignal = pollController.signal;
     activeJobStoryIdRef.current = storyId;
+    setActiveJobMode(mode);
 
     if (mode === 'initiate') {
       setIsGenerating(true);
@@ -236,12 +285,43 @@ export const useStoryGeneration = (
     let runningCreditsCharged = baseStory.creditsCharged ?? 0;
     let consecutivePollErrors = 0;
 
-    const syncStoryFromServer = async () => {
+    const syncStoryFromServer = async (jobFinished = false) => {
       try {
         const freshStory = await dbService.fetchStory(storyId);
         if (!freshStory) return;
 
         const freshCount = freshStory.chapters?.length ?? 0;
+        const deltaChapters = freshCount - lastSyncedChapters;
+
+        if (mode === 'convert') {
+          if (deltaChapters > 0) {
+            onConvertedChaptersSynced?.(deltaChapters);
+          }
+          const mergedStory: Story = {
+            ...baseStory,
+            ...freshStory,
+            isUnsaved: false,
+          };
+          await saveStoryToOffline(mergedStory).catch(() => {});
+
+          if (deltaChapters > 0 || jobFinished || !hasNotifiedCreated) {
+            const wasCreated = hasNotifiedCreated;
+            if (!hasNotifiedCreated && freshCount > 0) {
+              hasNotifiedCreated = true;
+            }
+            if (freshCount > lastSyncedChapters) {
+              lastSyncedChapters = freshCount;
+            }
+            onConversionSynced?.(
+              mergedStory,
+              !wasCreated && hasNotifiedCreated,
+              jobFinished,
+              requestedCoverModel,
+            );
+          }
+          return;
+        }
+
         if (freshCount > lastSyncedChapters) {
           let deltaCredits = 0;
           if (!isFreeModel(freshStory.model || baseStory.model)) {
@@ -319,7 +399,7 @@ export const useStoryGeneration = (
         if (!job) {
           // Job no longer in server memory (e.g., server restarted or expired);
           // sync whatever chapters were saved to PocketBase and stop polling.
-          await syncStoryFromServer();
+          await syncStoryFromServer(true);
           break;
         }
 
@@ -331,18 +411,22 @@ export const useStoryGeneration = (
         }
 
         if (job.chaptersCount > lastSyncedChapters) {
-          await syncStoryFromServer();
+          await syncStoryFromServer(false);
         }
 
         if (job.status === 'completed') {
-          await syncStoryFromServer();
+          await syncStoryFromServer(true);
           break;
         }
 
         if (job.status === 'failed') {
-          await syncStoryFromServer();
+          await syncStoryFromServer(true);
           showAlert(
-            mode === 'initiate' ? 'Story Initiation Failed' : 'Auto-Write Interrupted',
+            mode === 'convert'
+              ? 'Book Conversion Interrupted'
+              : mode === 'initiate'
+                ? 'Story Initiation Failed'
+                : 'Auto-Write Interrupted',
             job.error || 'Server-side generation failed.',
             'error',
           );
@@ -350,10 +434,16 @@ export const useStoryGeneration = (
         }
 
         if (job.status === 'canceled') {
-          await syncStoryFromServer();
+          await syncStoryFromServer(true);
           showAlert(
-            mode === 'initiate' ? 'Generation Canceled' : 'Auto-Write Canceled',
-            'Story generation was canceled.',
+            mode === 'convert'
+              ? 'Conversion Canceled'
+              : mode === 'initiate'
+                ? 'Generation Canceled'
+                : 'Auto-Write Canceled',
+            mode === 'convert'
+              ? 'Book conversion was canceled. Any completed chapters remain saved.'
+              : 'Story generation was canceled.',
             'info',
           );
           break;
@@ -380,6 +470,7 @@ export const useStoryGeneration = (
       }
       setIsGenerating(false);
       setIsAutoGenerating(false);
+      setActiveJobMode(null);
       setGenerationStatus('');
       setGenerationLogs([]);
     }
@@ -455,6 +546,7 @@ export const useStoryGeneration = (
     setIsGenerating(false);
     setIsAutoGenerating(false);
     setIsAutoGenerationPaused(false);
+    setActiveJobMode(null);
     setGenerationStatus('');
     setGenerationLogs([]);
     setIsGeneratingGlossary(false);
@@ -470,6 +562,25 @@ export const useStoryGeneration = (
   const handleInitiateStory = async (config: StoryConfig): Promise<void> => {
     if (!currentUser) {
       onLoginRequired();
+      return;
+    }
+
+    const isAdmin = currentUser?.isAdmin === true;
+    const creationDenied = checkGenerationPermission(
+      config.model,
+      isPaid,
+      isAdmin,
+      customOpenRouterKey,
+      freeModelCount,
+      dailyCreditsUsed,
+      0,
+      1,
+      currentUser?.emailVerified ?? true,
+      dailyStoriesCreated,
+      true,
+    );
+    if (creationDenied) {
+      showAlert(creationDenied.title, creationDenied.message, 'warning');
       return;
     }
 
@@ -507,7 +618,6 @@ export const useStoryGeneration = (
       return;
     }
 
-    const isAdmin = currentUser?.isAdmin === true;
     if (
       !isPaid &&
       !isAdmin &&
@@ -710,6 +820,299 @@ export const useStoryGeneration = (
         );
       }
       setIsGenerating(false);
+      setGenerationLogs([]);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Convert an existing public library book to another language / CEFR level
+  // ---------------------------------------------------------------------------
+
+  const handleConvertStory = async (
+    sourceStory: Story,
+    config: ConvertBookConfig,
+  ): Promise<void> => {
+    if (!currentUser) {
+      onLoginRequired();
+      return;
+    }
+
+    if (
+      sourceStory.isPublic === false ||
+      sourceStory.copyrightFlag === true ||
+      sourceStory.embedUrl ||
+      sourceStory.sourceType === 'gemini_storybook'
+    ) {
+      showAlert(
+        'Cannot Convert Book',
+        'Only public, unrestricted library books can be converted.',
+        'warning',
+      );
+      return;
+    }
+
+    const sourceChaptersCount =
+      sourceStory.chapters?.length || sourceStory.chaptersCount || 0;
+    if (sourceChaptersCount <= 0) {
+      showAlert(
+        'No Chapters Available',
+        'This book has no written chapters to convert yet.',
+        'warning',
+      );
+      return;
+    }
+
+    const isAdmin = currentUser?.isAdmin === true;
+    const denied = checkConversionPermission(
+      isAdmin,
+      isPaid,
+      customOpenRouterKey,
+      generationLimitData,
+    );
+    if (denied) {
+      showAlert(denied.title, denied.message, 'warning');
+      return;
+    }
+
+    const hasUnlimitedAccess = canCreateNewBooks(
+      isAdmin,
+      isPaid,
+      customOpenRouterKey,
+    );
+    const resolvedModel = hasUnlimitedAccess
+      ? config.model || DEFAULT_CONVERSION_MODEL
+      : DEFAULT_CONVERSION_MODEL;
+    const canCustomCover = isAdmin || Boolean(customOpenRouterKey?.trim());
+    const resolvedCoverModel = canCustomCover
+      ? config.coverModel || 'generic'
+      : 'generic';
+    const isBilingual =
+      config.cefrLevel === 'Pre-A1' || config.cefrLevel === 'A1';
+    const resolvedTranslationLanguage = isBilingual
+      ? config.translationLanguage ||
+        useUIStore.getState().translationTargetLanguage ||
+        'English'
+      : '';
+
+    setActiveJobMode('convert');
+    setIsAutoGenerating(true);
+    setIsAutoGenerationPaused(false);
+    setGenerationStatus(
+      `Preparing conversion into ${config.language} (${config.cefrLevel})...`,
+    );
+    setGenerationLogs([
+      `Checking existing editions and starting ${config.language} (${config.cefrLevel}) conversion for "${sourceStory.title}"...`,
+    ]);
+
+    try {
+      const headers = buildApiHeaders(customOpenRouterKey);
+      const startRes = await fetch('/api/stories/jobs', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: 'convert',
+          resume: false,
+          sourceStoryId: sourceStory.id,
+          language: config.language,
+          cefrLevel: config.cefrLevel,
+          genre: sourceStory.genre,
+          totalChapters: sourceChaptersCount,
+          chapterLength: config.chapterLength || sourceStory.chapterLength || 300,
+          targetChapterLength:
+            config.chapterLength || sourceStory.chapterLength || 300,
+          translationLanguage: resolvedTranslationLanguage,
+          model: resolvedModel,
+          thinkingLevel: config.thinkingLevel,
+          thinkingBudget: config.thinkingBudget,
+          temperature: config.temperature,
+          userId: currentUser.uid,
+          userEmail: currentUser.email,
+        }),
+      });
+
+      const startData = await startRes.json().catch(() => ({}));
+      if (!startRes.ok || startData.error) {
+        throw new Error(
+          startData.error ||
+            `Failed to start book conversion (${startRes.status})`,
+        );
+      }
+
+      if (startData.alreadyExists && startData.storyId) {
+        const existingStory =
+          (await dbService.fetchStory(startData.storyId).catch(() => null)) ||
+          (startData.story as Story | undefined);
+        if (existingStory) {
+          onConversionSynced?.(existingStory, true, true);
+        }
+        showAlert(
+          'Edition Already Exists',
+          `An edition in ${config.language} (${config.cefrLevel}) already exists. Opening it now.`,
+          'info',
+        );
+        setIsAutoGenerating(false);
+        setActiveJobMode(null);
+        setGenerationStatus('');
+        setGenerationLogs([]);
+        return;
+      }
+
+      const resolvedStoryId: string | undefined =
+        startData.storyId || startData.job?.storyId;
+      if (!resolvedStoryId) {
+        throw new Error('Server did not return a storyId for the conversion job.');
+      }
+
+      const serverStory =
+        (startData.story as Story | undefined) ||
+        (await dbService.fetchStory(resolvedStoryId).catch(() => null));
+
+      const baseStory: Story = serverStory
+        ? { ...serverStory, isUnsaved: false }
+        : buildStory({
+            storyId: resolvedStoryId,
+            config: {
+              storyId: resolvedStoryId,
+              language: config.language,
+              cefrLevel: config.cefrLevel,
+              genre: sourceStory.genre,
+              totalChapters: sourceChaptersCount,
+              promptNotes: '',
+              chapterLength:
+                config.chapterLength || sourceStory.chapterLength || 300,
+              storyTitle: sourceStory.title,
+              description: sourceStory.description || '',
+              model: resolvedModel,
+              coverModel: resolvedCoverModel,
+              thinkingLevel: config.thinkingLevel,
+              thinkingBudget: config.thinkingBudget,
+              temperature: config.temperature,
+              translationLanguage: resolvedTranslationLanguage,
+              isPublic: true,
+              sourceStoryId: sourceStory.id,
+              editionGroupId: sourceStory.editionGroupId || sourceStory.id,
+            },
+            chapters: [],
+            currentUser,
+            initialCreditsEstimate: 0,
+            creditsCharged: 0,
+            titleOverride: sourceStory.title,
+          });
+
+      await observeServerJob({
+        storyId: resolvedStoryId,
+        mode: 'convert',
+        baseStory,
+        initialChapterCount: baseStory.chapters?.length ?? 0,
+        isNewStory: true,
+        requestedCoverModel: resolvedCoverModel,
+      });
+    } catch (err: unknown) {
+      const e = err as { name?: string; message?: string };
+      if (e.name !== 'AbortError') {
+        showAlert(
+          'Book Conversion Failed',
+          e.message || 'Could not start book conversion.',
+          'error',
+        );
+      }
+      setIsAutoGenerating(false);
+      setActiveJobMode(null);
+      setGenerationStatus('');
+      setGenerationLogs([]);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Continue converting remaining chapters of an in-progress converted book
+  // ---------------------------------------------------------------------------
+
+  const handleContinueConversion = async (targetStory: Story): Promise<void> => {
+    if (!currentUser) {
+      onLoginRequired();
+      return;
+    }
+
+    if (!targetStory.sourceStoryId) {
+      showAlert(
+        'Cannot Resume Conversion',
+        'This book is missing its source reference.',
+        'warning',
+      );
+      return;
+    }
+
+    const currentCount = targetStory.chapters?.length ?? 0;
+    if (currentCount >= targetStory.totalChapters) {
+      showAlert(
+        'Conversion Complete',
+        'All chapters in this book have already been converted.',
+        'info',
+      );
+      return;
+    }
+
+    const isAdmin = currentUser?.isAdmin === true;
+    const denied = checkConversionPermission(
+      isAdmin,
+      isPaid,
+      customOpenRouterKey,
+      generationLimitData,
+    );
+    if (denied) {
+      showAlert(denied.title, denied.message, 'warning');
+      return;
+    }
+
+    setActiveJobMode('convert');
+    setIsAutoGenerating(true);
+    setIsAutoGenerationPaused(false);
+    setGenerationStatus('Resuming book conversion on server...');
+    setGenerationLogs([
+      `Continuing conversion of "${targetStory.title}" (${currentCount}/${targetStory.totalChapters} chapters done)...`,
+    ]);
+
+    try {
+      const headers = buildApiHeaders(customOpenRouterKey);
+      const startRes = await fetch('/api/stories/jobs', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          storyId: targetStory.id,
+          mode: 'convert',
+          resume: true,
+          userId: currentUser.uid,
+          userEmail: currentUser.email,
+        }),
+      });
+
+      const startData = await startRes.json().catch(() => ({}));
+      if (!startRes.ok || startData.error) {
+        throw new Error(
+          startData.error ||
+            `Failed to continue book conversion (${startRes.status})`,
+        );
+      }
+
+      await observeServerJob({
+        storyId: targetStory.id,
+        mode: 'convert',
+        baseStory: targetStory,
+        initialChapterCount: currentCount,
+        isNewStory: false,
+      });
+    } catch (err: unknown) {
+      const e = err as { name?: string; message?: string };
+      if (e.name !== 'AbortError') {
+        showAlert(
+          'Resume Conversion Failed',
+          e.message || 'Could not continue converting chapters.',
+          'error',
+        );
+      }
+      setIsAutoGenerating(false);
+      setActiveJobMode(null);
+      setGenerationStatus('');
       setGenerationLogs([]);
     }
   };
@@ -1449,6 +1852,7 @@ export const useStoryGeneration = (
     isGenerating,
     isAutoGenerating,
     isAutoGenerationPaused,
+    activeJobMode,
     generationLogs,
     generationStatus,
     isGeneratingGlossary,
@@ -1456,6 +1860,8 @@ export const useStoryGeneration = (
     glossaryLogs,
     glossaryError,
     handleInitiateStory,
+    handleConvertStory,
+    handleContinueConversion,
     handleGenerateNextChapter,
     handleRegenerateChapter,
     handleAutoGenerateRemaining,

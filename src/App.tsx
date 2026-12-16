@@ -23,6 +23,7 @@ import SettingsModal from './components/app/SettingsModal';
 import StreakCelebrationModal from './components/app/StreakCelebrationModal';
 import UnsavedChangesModal from './components/app/UnsavedChangesModal';
 import FlagStoryModal from './components/library/FlagStoryModal';
+import ConvertBookModal from './components/reader/ConvertBookModal';
 import ReaderSkeleton from './components/reader/ReaderSkeleton';
 import { useActiveStory } from './hooks/useActiveStory';
 import { useAdSense } from './hooks/useAdSense';
@@ -231,6 +232,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     isUserDataLoaded,
     handleIncrementLookupCount,
     handleIncrementGenerationCount,
+    handleRecordConvertedChapters,
     handleSaveWord,
     handleRemoveSavedWord,
     handleUpdateWordSRS,
@@ -367,6 +369,13 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
   const [flaggingStory, setFlaggingStory] = useState<Story | null>(null);
   const [isFlagModalOpen, setIsFlagModalOpen] = useState(false);
   const [pendingFlags, setPendingFlags] = useState<DeletionFlag[]>([]);
+  const [convertModalStory, setConvertModalStory] = useState<Story | null>(
+    null,
+  );
+
+  const handleOpenConvertModal = (story: Story) => {
+    setConvertModalStory(story);
+  };
 
   const handleOpenFlagModal = (story: Story) => {
     setFlaggingStory(story);
@@ -411,11 +420,46 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     });
   };
 
+  const handleConversionSynced = (
+    story: Story,
+    isNewStory: boolean,
+    isCompleted: boolean,
+    requestedCoverModel?: string,
+  ) => {
+    if (isNewStory) {
+      setSelectedStory(story);
+      setActiveChapterIdx(0);
+      setActiveTab('browse');
+    } else {
+      setSelectedStory((prev) => (prev && prev.id === story.id ? story : prev));
+    }
+
+    setCachedStoryIds((prev) =>
+      prev.includes(story.id) ? prev : [...prev, story.id],
+    );
+    loadStoriesMetadata({ refresh: true, storyId: story.id });
+
+    // Trigger optional AI cover generation only for Admin/BYOK when fully completed
+    const canGenerateCover =
+      Boolean(currentUser?.isAdmin) || Boolean(customOpenRouterKey?.trim());
+    if (
+      isCompleted &&
+      story.isCompleted &&
+      canGenerateCover &&
+      requestedCoverModel &&
+      requestedCoverModel !== 'generic' &&
+      !generatingCoverIds.has(story.id)
+    ) {
+      void handleGenerateCover(story.id, false, requestedCoverModel);
+    }
+  };
+
   // Story generation — all state and handlers live in the hook
   const {
     isGenerating,
     isAutoGenerating,
     isAutoGenerationPaused,
+    activeJobMode,
     generationLogs,
     generationStatus,
     isGeneratingGlossary,
@@ -423,6 +467,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     glossaryLogs,
     glossaryError,
     handleInitiateStory,
+    handleConvertStory,
+    handleContinueConversion,
     handleGenerateNextChapter,
     handleRegenerateChapter,
     handleAutoGenerateRemaining,
@@ -436,7 +482,10 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     monthlyCreditsUsed: generationLimitData.monthlyCreditsUsed ?? 0,
     dailyCreditsUsed: generationLimitData.dailyCreditsUsed ?? 0,
     dailyStoriesCreated: generationLimitData.dailyStoriesCreated ?? 0,
+    generationLimitData,
     onGenerationSuccess: handleIncrementGenerationCount,
+    onConvertedChaptersSynced: handleRecordConvertedChapters,
+    onConversionSynced: handleConversionSynced,
     selectedStory,
     stories,
     showAlert,
@@ -1169,6 +1218,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         <ChapterGenerationToast
           isGenerating={isGenerating}
           isAutoGenerating={isAutoGenerating}
+          activeJobMode={activeJobMode}
           generationLogs={generationLogs}
           generationStatus={generationStatus}
           handleCancelGeneration={handleCancelGeneration}
@@ -1277,6 +1327,9 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                       ? generatingCoverIds.has(selectedStory.id)
                       : false
                   }
+                  onOpenConvertModal={handleOpenConvertModal}
+                  onContinueConversion={handleContinueConversion}
+                  generationLimitData={generationLimitData}
                 />
               </motion.div>
             ) : isStoryLoading ? (
@@ -1312,6 +1365,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   onDownloadStory={handleDownloadStory}
                   handleDeleteStory={handleDeleteStory}
                   onFlagStory={handleOpenFlagModal}
+                  onConvertStory={handleOpenConvertModal}
                   setActiveTab={setActiveTab}
                   searchQuery={searchQuery}
                   setSearchQuery={setSearchQuery}
@@ -1350,6 +1404,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   handleToggleBookshelf={handleToggleBookshelfWithAuth}
                   handleDeleteStory={handleDeleteStory}
                   onFlagStory={handleOpenFlagModal}
+                  onConvertStory={handleOpenConvertModal}
                   setActiveTab={setActiveTab}
                   searchQuery={searchQuery}
                   setSearchQuery={setSearchQuery}
@@ -1397,6 +1452,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   isPaid={isPaid}
                   generationLimitData={generationLimitData}
                   onLogin={handleLogin}
+                  onOpenSettings={() => setShowSettingsModal(true)}
+                  onBrowseLibrary={() => handleRequestTabChange('browse')}
                 />
               </motion.div>
             ) : activeTab === 'practice' ? (
@@ -1535,6 +1592,22 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         story={flaggingStory}
         currentUser={currentUser}
         onSuccess={(msg) => showAlert('Story Flagged', msg, 'info')}
+      />
+      <ConvertBookModal
+        isOpen={Boolean(convertModalStory)}
+        onClose={() => setConvertModalStory(null)}
+        sourceStory={convertModalStory}
+        allStories={stories}
+        currentUser={currentUser}
+        isPaid={isPaid}
+        generationLimitData={generationLimitData}
+        onConvert={handleConvertStory}
+        onOpenExistingStory={(story) => {
+          setConvertModalStory(null);
+          void handleSelectStory(story);
+        }}
+        onOpenAuth={handleOpenAuth}
+        onOpenSettings={() => setShowSettingsModal(true)}
       />
       <CookieConsent />
       <InstructionFloatingBox

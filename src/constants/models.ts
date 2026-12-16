@@ -117,6 +117,12 @@ export const FREE_MODEL_IDS = new Set<string>([
   'meta/muse-spark-1.3-contributor',
 ]);
 
+/** Default model used for converting existing library books across all tiers. */
+export const DEFAULT_CONVERSION_MODEL = '~google/gemini-neon-latest';
+
+/** Maximum number of chapters a free-tier user can convert per UTC day. */
+export const FREE_DAILY_CONVERSION_CHAPTER_LIMIT = 10;
+
 /** Date when OpenRouter token rates were last verified/updated */
 export const MODEL_PRICES_LAST_UPDATED = 'November 22, 2026';
 

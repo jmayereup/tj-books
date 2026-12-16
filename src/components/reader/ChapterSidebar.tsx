@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Cpu,
   Highlighter,
+  Languages,
   Loader2,
   Sparkles,
   Star,
@@ -16,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AI_MODELS,
   COVER_IMAGE_MODELS,
+  FREE_DAILY_CONVERSION_CHAPTER_LIMIT,
   FREE_MODEL_IDS,
   FRONTIER_LATEST_MODELS,
   formatCoverModelPriceIndicator,
@@ -26,6 +28,7 @@ import {
 import { updateStoryModel } from '../../services/db';
 import { useUIStore } from '../../store/uiStore';
 import {
+  type GenerationLimitData,
   getAverageRating,
   getLanguageCodeFromName,
   type Story,
@@ -35,6 +38,10 @@ import {
 } from '../../types';
 import { getModelDisplayName } from '../../utils/modelUtils';
 import { extractChapterOutline } from '../../utils/outlineParser';
+import {
+  canCreateNewBooks,
+  getRemainingFreeConversionChapters,
+} from '../../utils/permissionUtils';
 import { calculateEstimatedUsage } from '../../utils/storyEstimation';
 import AgeVerificationModal from '../creator/AgeVerificationModal';
 import AddChapterModal from './AddChapterModal';
@@ -81,6 +88,10 @@ interface ChapterSidebarProps {
   highlights?: StoryHighlight[];
   onJumpToHighlight?: (highlight: StoryHighlight) => void;
   onDeleteHighlight?: (id: string) => void;
+  onContinueConversion?: (story: Story) => Promise<void>;
+  generationLimitData?: GenerationLimitData;
+  onOpenSettings?: () => void;
+  onOpenAuth?: (mode?: 'signin' | 'signup') => void;
 }
 
 export default function ChapterSidebar({
@@ -111,6 +122,10 @@ export default function ChapterSidebar({
   highlights = [],
   onJumpToHighlight,
   onDeleteHighlight,
+  onContinueConversion,
+  generationLimitData,
+  onOpenSettings,
+  onOpenAuth,
 }: ChapterSidebarProps) {
   const [sidebarTab, setSidebarTab] = useState<'chapters' | 'notes'>(
     'chapters',
@@ -467,7 +482,7 @@ export default function ChapterSidebar({
 
           {/* Generate Triggers */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-            {isCreator && (
+            {isCreator && !story.sourceStoryId && (
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="block text-[10px] font-bold uppercase text-slate-400 tracking-wider flex items-center gap-1">
@@ -542,6 +557,132 @@ export default function ChapterSidebar({
             )}
 
             {currentChaptersLoaded < totalChaptersCount ? (
+              story.sourceStoryId ? (
+                (() => {
+                  const remainingInBook =
+                    totalChaptersCount - currentChaptersLoaded;
+                  const isAdmin = currentUser?.isAdmin === true;
+                  const hasUnlimited = canCreateNewBooks(
+                    isAdmin,
+                    isPaid,
+                    customOpenRouterKey,
+                  );
+                  const remainingToday =
+                    getRemainingFreeConversionChapters(generationLimitData);
+                  const nextBatchCount = hasUnlimited
+                    ? remainingInBook
+                    : Math.min(remainingInBook, remainingToday);
+                  const isDailyCapReached =
+                    Boolean(currentUser) && !hasUnlimited && remainingToday <= 0;
+
+                  return (
+                    <div className="p-3 rounded-xl bg-tj-bg-recessed border border-tj-border-main space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-tj-primary flex items-center gap-1.5">
+                          <Languages className="w-3.5 h-3.5" />
+                          Conversion in Progress
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-tj-text-muted">
+                          {currentChaptersLoaded}/{totalChaptersCount} ch
+                        </span>
+                      </div>
+
+                      <p className="text-[11px] text-tj-text-muted leading-relaxed">
+                        {remainingInBook} chapter
+                        {remainingInBook === 1 ? '' : 's'} left to convert into{' '}
+                        <strong>{story.language}</strong> ({story.cefrLevel}).
+                        {currentUser && !hasUnlimited && (
+                          <>
+                            {' '}
+                            You have{' '}
+                            <strong>
+                              {remainingToday}/{FREE_DAILY_CONVERSION_CHAPTER_LIMIT}
+                            </strong>{' '}
+                            daily conversion chapter
+                            {remainingToday === 1 ? '' : 's'} remaining today.
+                          </>
+                        )}
+                      </p>
+
+                      {!currentUser ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAuth?.('signin')}
+                          className="w-full py-2 px-3 bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-semibold rounded-xl transition-all cursor-pointer"
+                        >
+                          Sign In to Continue Converting
+                        </button>
+                      ) : isDailyCapReached ? (
+                        <div className="space-y-2">
+                          <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium">
+                            Daily 10-chapter conversion limit reached. Return tomorrow or add your own OpenRouter key.
+                          </p>
+                          {onOpenSettings && (
+                            <button
+                              type="button"
+                              onClick={onOpenSettings}
+                              className="w-full py-2 px-3 border border-tj-border-main hover:bg-tj-bg-card text-tj-text-main text-xs font-semibold rounded-xl transition-all cursor-pointer"
+                            >
+                              Open Settings (BYOK)
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={
+                            isLoadingNext ||
+                            isAutoGeneratingRemaining ||
+                            !isOnline ||
+                            !onContinueConversion
+                          }
+                          onClick={() => onContinueConversion?.(story)}
+                          className="w-full flex items-center justify-center gap-1.5 py-2.5 px-3 bg-tj-primary hover:bg-tj-primary-hover disabled:bg-slate-300 dark:disabled:bg-slate-800 text-tj-bg-main text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isAutoGeneratingRemaining || isLoadingNext ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Converting Chapters...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Languages className="w-3.5 h-3.5" />
+                              <span>
+                                Convert{' '}
+                                {nextBatchCount < remainingInBook
+                                  ? `Next ${nextBatchCount} Chapters`
+                                  : `Remaining ${remainingInBook} Chapter${remainingInBook === 1 ? '' : 's'}`}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : !canCreateNewBooks(
+                  currentUser?.isAdmin === true,
+                  isPaid,
+                  customOpenRouterKey,
+                ) ? (
+                <div className="p-3 rounded-xl bg-tj-bg-recessed border border-tj-border-main space-y-2 text-[11px] text-tj-text-muted">
+                  <p className="font-semibold text-tj-text-main">
+                    OpenRouter API Key Required
+                  </p>
+                  <p className="leading-relaxed">
+                    Free accounts can convert existing library books (up to 10 chapters/day). Add an OpenRouter API key in Settings to write additional chapters.
+                  </p>
+                  {onOpenSettings && (
+                    <button
+                      type="button"
+                      onClick={onOpenSettings}
+                      className="w-full py-1.5 px-3 bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-semibold rounded-xl transition-all cursor-pointer"
+                    >
+                      Configure API Key
+                    </button>
+                  )}
+                </div>
+              ) : (
               <div className="space-y-3">
                 {/* NEXT CHAPTER SPECIFIC GUIDANCE PROMPT BOX */}
                 <div>
@@ -615,6 +756,7 @@ export default function ChapterSidebar({
                   )}
                 </button>
               </div>
+              )
             ) : (
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-sans text-xs bg-emerald-50 dark:bg-emerald-955/20 p-2.5 rounded-xl border border-emerald-100/50 dark:border-emerald-950/20">

@@ -144,3 +144,54 @@ export const calculateEstimatedUsage = (
     totalCost: inputCost + outputCost,
   };
 };
+
+/**
+ * Estimates token consumption and API cost for converting an existing book.
+ * Conversion has linear input growth (source chapters in batch + style guide +
+ * small rolling context) rather than quadratic full-story history growth.
+ */
+export const calculateConversionEstimatedUsage = (
+  chapters: number,
+  avgWordCount: number,
+  modelId: string,
+  isBilingual: boolean,
+): UsageEstimate => {
+  const tokenPerWord = 1.33;
+  const safeWordCount = Math.max(100, avgWordCount || 300);
+
+  const model =
+    AI_MODELS.find((m) => m.id === modelId) ||
+    FRONTIER_LATEST_MODELS.find((m) => m.id === modelId) ||
+    FRONTIER_LATEST_MODELS.find((m) => m.id === '~google/gemini-neon-latest') ||
+    AI_MODELS[0];
+
+  const batchSize = isBilingual || safeWordCount > 500 ? 2 : 3;
+  const batchCount = Math.max(1, Math.ceil(chapters / batchSize));
+
+  // Stage 1: Title, synopsis, and style guide
+  const stage1InputTokens = 1800;
+  const stage1OutputTokens = 700;
+
+  // Stage 2: Bounded per-batch input (source slice + style guide + rolling tail)
+  const perChapterInputTokens = Math.round(safeWordCount * tokenPerWord);
+  const staticBatchInputOverhead = 1400;
+  const outputMultiplier = isBilingual ? 2.2 : 1.15;
+  const perChapterOutputTokens =
+    Math.round(safeWordCount * tokenPerWord * outputMultiplier) + 120;
+
+  const totalInputTokens =
+    stage1InputTokens +
+    batchCount * staticBatchInputOverhead +
+    chapters * perChapterInputTokens;
+  const totalOutputTokens =
+    stage1OutputTokens + chapters * perChapterOutputTokens;
+
+  const inputCost = (totalInputTokens / 1_000_000) * model.inputCost1M;
+  const outputCost = (totalOutputTokens / 1_000_000) * model.outputCost1M;
+
+  return {
+    totalWords: chapters * safeWordCount,
+    totalTokens: totalInputTokens + totalOutputTokens,
+    totalCost: inputCost + outputCost,
+  };
+};

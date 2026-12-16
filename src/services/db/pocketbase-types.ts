@@ -421,6 +421,8 @@ export type StoriesRecord<
   creatorId?: RecordIdString;
   creditsCharged?: number;
   description?: string;
+  editionGroupId?: string;
+  editionKey?: string;
   embedUrl?: string;
   genre?: string;
   id: string;
@@ -434,6 +436,7 @@ export type StoriesRecord<
   promptNotes?: string;
   ratings?: null | Tratings;
   regenerationsCount?: number;
+  sourceStoryId?: string;
   sourceType?: string;
   storyBible?: null | TstoryBible;
   temperature?: number;

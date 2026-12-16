@@ -5,6 +5,7 @@ import {
   BookOpenText,
   Cloud,
   Flag,
+  Languages,
   Lock,
   ShieldAlert,
   Star,
@@ -39,6 +40,7 @@ export interface StoryCardProps {
   onSelect: () => void;
   onDelete: (storyId: string, e: any) => void;
   onFlagStory?: (story: Story) => void;
+  onConvertStory?: (story: Story) => void;
   isSaved?: boolean;
   onToggleSaved?: (storyId: string, e: any) => void;
   isCachedOffline?: boolean;
@@ -55,6 +57,7 @@ export default function StoryCard({
   onSelect,
   onDelete,
   onFlagStory,
+  onConvertStory,
   isSaved = false,
   onToggleSaved,
   isCachedOffline = false,
@@ -351,7 +354,7 @@ export default function StoryCard({
               </div>
 
               {/* Modal Footer */}
-              <div className="flex items-center justify-end gap-2 pt-3 mt-2 border-t border-tj-border-main">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 mt-2 border-t border-tj-border-main">
                 <button
                   type="button"
                   onClick={() => setShowDescription(false)}
@@ -359,6 +362,26 @@ export default function StoryCard({
                 >
                   Close
                 </button>
+                {onConvertStory &&
+                  story.isPublic !== false &&
+                  story.copyrightFlag !== true &&
+                  !story.embedUrl &&
+                  story.sourceType !== 'gemini_storybook' &&
+                  chaptersCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowDescription(false);
+                        onConvertStory(story);
+                      }}
+                      className="px-3.5 py-1.5 text-xs font-semibold text-tj-text-main bg-tj-bg-recessed hover:bg-tj-primary-light rounded-xl border border-tj-border-main transition-colors cursor-pointer flex items-center gap-1.5"
+                      title="Convert this book to another language or reading level"
+                    >
+                      <Languages className="w-3.5 h-3.5 text-tj-primary" />
+                      <span>Convert</span>
+                    </button>
+                  )}
                 <button
                   type="button"
                   onClick={(e) => {
