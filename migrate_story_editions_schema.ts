@@ -1,7 +1,9 @@
-import dotenv from 'dotenv';
+import { config } from 'dotenv';
+import { resolve } from 'path';
 import PocketBase from 'pocketbase';
 
-dotenv.config();
+config({ path: resolve(process.cwd(), '.env') });
+config({ path: resolve(process.cwd(), '.env.local') });
 
 const pbUrl =
   process.env.VITE_POCKETBASE_URL ||
@@ -51,7 +53,13 @@ async function main() {
 
   try {
     if (typeof (pb as any).admins !== 'undefined') {
-      await (pb as any).admins.authWithPassword(adminEmail, adminPassword);
+      try {
+        await (pb as any).admins.authWithPassword(adminEmail, adminPassword);
+      } catch {
+        await pb
+          .collection('_superusers')
+          .authWithPassword(adminEmail, adminPassword);
+      }
     } else {
       await pb
         .collection('_superusers')

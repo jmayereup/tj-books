@@ -102,10 +102,10 @@ export default function InstructionFloatingBox({
               <Gift className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="text-[11px] leading-snug">
                 <strong className="text-amber-800 dark:text-amber-300 font-semibold">
-                  Free Daily Generations:
+                  Free Daily Conversions:
                 </strong>{' '}
-                Create 1–2 custom stories per day for free while our shared
-                library grows. No credit card required.
+                Convert any library book into your language and CEFR level—up to
+                10 chapters per day for free. No credit card required.
               </div>
             </div>
 
@@ -116,7 +116,7 @@ export default function InstructionFloatingBox({
                 <strong className="text-tj-text-main font-semibold">
                   Graded Input & Kindle Export:
                 </strong>{' '}
-                Read at your CEFR level (Pre-A1 to C2) in 20+ languages with
+                Read at your CEFR level (Pre-A1 to C2) in 45+ languages with
                 instant lookups, audio, and DRM-free EPUB downloads.
               </div>
             </div>
@@ -128,9 +128,11 @@ export default function InstructionFloatingBox({
                 <strong className="text-tj-primary font-semibold">
                   Content Note:
                 </strong>{' '}
-                Stories are user-generated with light AI moderation. Diverse
-                perspectives (including LGBTQ+ and religious themes) are
-                welcome. Sexually explicit content must be marked private.
+                The public library features curated books and AI-adapted
+                editions, with custom story creation limited to paid and API-key
+                accounts. Diverse perspectives (including LGBTQ+ and religious
+                themes) are welcome; sexually explicit content must be kept
+                private.
               </div>
             </div>
           </div>
@@ -185,7 +187,7 @@ export default function InstructionFloatingBox({
                   className="flex-1 py-2 px-3 bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-sm select-none text-center flex items-center justify-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  Sign Up & Generate Free
+                  Sign Up Free
                 </button>
               ) : (
                 <button

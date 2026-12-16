@@ -324,11 +324,12 @@ export default function SettingsModal({
         <div className="space-y-4">
           <div className="bg-tj-bg-recessed p-4 rounded border border-tj-border-main text-xs text-tj-text-muted leading-normal space-y-3">
             <p>
-              <strong>Easy eBooks</strong> provides free story creation credits
-              for a limited time while our shared library catalog is being
-              built! If you wish to create additional stories or bypass shared
-              generation limits, you can connect your own{' '}
-              <strong>OpenRouter API Key</strong>.
+              <strong>Easy eBooks</strong> lets free accounts read the shared
+              library and convert existing library books into other languages
+              and CEFR levels (up to 10 chapters per day). To create new custom
+              stories from scratch or convert books without daily chapter
+              limits, connect your own <strong>OpenRouter API Key</strong>{' '}
+              below.
             </p>
             <p className="text-[11px] text-amber-600 dark:text-amber-450 font-medium leading-normal bg-amber-500/5 dark:bg-amber-500/10 p-2.5 rounded border border-amber-500/20">
               ⚠️ <strong>Security Disclosure:</strong> Your key is stored in your

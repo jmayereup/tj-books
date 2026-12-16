@@ -199,7 +199,7 @@ export default function AboutPage({ setActiveTab }: AboutPageProps) {
               <Languages className="w-5 h-5" />
             </div>
             <h4 className="text-sm font-bold text-tj-text-main">
-              20+ Supported Languages
+              45+ Supported Languages
             </h4>
             <p className="text-xs text-tj-text-muted leading-relaxed">
               Read stories in Thai, Spanish, French, Japanese, German, and many
@@ -250,17 +250,20 @@ export default function AboutPage({ setActiveTab }: AboutPageProps) {
               Community & Content Guidelines
             </h2>
             <p className="text-xs text-tj-text-muted">
-              Inclusive, user-generated stories with light AI moderation
+              Curated library, community conversions, and inclusive content
+              standards
             </p>
           </div>
         </div>
 
         <div className="space-y-3 text-xs sm:text-sm text-tj-text-muted leading-relaxed font-sans">
           <p>
-            Easy eBooks is an open reading platform powered by user-generated
-            stories with minimal AI-assisted moderation. We believe meaningful
-            language acquisition flourishes when learners can read and write
-            about topics that matter to them.
+            Easy eBooks combines a curated public library and community-requested
+            language and CEFR conversions (available to all users, up to 10
+            chapters per day free) with custom story creation for paid and
+            API-key accounts, supported by light AI-assisted moderation. We
+            believe meaningful language acquisition flourishes when learners can
+            explore topics that matter to them.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div className="p-4 bg-tj-bg-recessed border border-tj-border-main/70 rounded-2xl space-y-1.5">
@@ -281,9 +284,10 @@ export default function AboutPage({ setActiveTab }: AboutPageProps) {
                 Adult & Explicit Content Policy
               </h4>
               <p className="text-[11px] text-tj-text-muted leading-relaxed">
-                Users are free to generate stories for private personal study.
-                However, sexually explicit content must be marked private and
-                kept out of the shared public library catalog.
+                Eligible paid and OpenRouter API-key accounts can generate
+                custom stories for private personal study. However, sexually
+                explicit content must be marked private and kept out of the
+                shared public library catalog.
               </p>
             </div>
           </div>

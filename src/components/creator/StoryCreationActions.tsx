@@ -43,9 +43,11 @@ export default function StoryCreationActions({
                 Sign Up or Sign In to Create Stories
               </h4>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                Create custom graded stories, export to DRM-free eBook formats,
-                and practice vocabulary. Free daily generations during our
-                limited-time launch!
+                Sign in to convert existing library books into your language and
+                CEFR level (up to 10 chapters/day free), export DRM-free
+                eBooks, and practice vocabulary. Add an OpenRouter API key in
+                Settings (or use a paid account) to create custom stories from
+                scratch.
               </p>
             </div>
           </div>
