@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  DEFAULT_CONVERSION_COVER_MODEL,
   DEFAULT_CONVERSION_MODEL,
   FREE_DAILY_CONVERSION_CHAPTER_LIMIT,
 } from '../../constants/models';
@@ -30,6 +31,7 @@ import {
 } from '../../utils/modelUtils';
 import {
   canCreateNewBooks,
+  canOverrideConversionDefaults,
   getRemainingFreeConversionChapters,
 } from '../../utils/permissionUtils';
 import {
@@ -83,6 +85,10 @@ export default function ConvertBookModal({
     isPaid,
     customOpenRouterKey,
   );
+  const canOverrideDefaults = canOverrideConversionDefaults(
+    isAdmin,
+    customOpenRouterKey,
+  );
 
   const [targetLangCode, setTargetLangCode] = useState<string>('en');
   const [isLangCollapsed, setIsLangCollapsed] = useState<boolean>(true);
@@ -94,8 +100,10 @@ export default function ConvertBookModal({
   const [selectedModel, setSelectedModel] = useState<string>(
     DEFAULT_CONVERSION_MODEL,
   );
-  const [selectedCoverModel, setSelectedCoverModel] =
-    useState<string>('generic');
+  const [selectedCoverModel, setSelectedCoverModel] = useState<string>(
+    DEFAULT_CONVERSION_COVER_MODEL,
+  );
+  const [glossaryOption, setGlossaryOption] = useState<string>('same');
   const [thinkingOption, setThinkingOption] = useState<string>('low');
   const [temperature, setTemperature] = useState<number>(0.6);
   const [showModelInfo, setShowModelInfo] = useState<boolean>(false);
@@ -122,7 +130,8 @@ export default function ConvertBookModal({
     );
     setPacingMode('original');
     setSelectedModel(DEFAULT_CONVERSION_MODEL);
-    setSelectedCoverModel('generic');
+    setSelectedCoverModel(DEFAULT_CONVERSION_COVER_MODEL);
+    setGlossaryOption('same');
     setThinkingOption('low');
     setTemperature(0.6);
     setIsSubmitting(false);
@@ -317,7 +326,20 @@ export default function ConvertBookModal({
         translationLanguage: isBilingual ? translationLang : undefined,
         chapterLength: resolvedChapterLength,
         model: resolvedModel,
-        coverModel: isAdmin || isByokActive ? selectedCoverModel : 'generic',
+        coverModel: canOverrideDefaults
+          ? selectedCoverModel
+          : DEFAULT_CONVERSION_COVER_MODEL,
+        generateGlossary: isBilingual
+          ? false
+          : canOverrideDefaults
+            ? glossaryOption !== 'none'
+            : true,
+        glossaryLanguage:
+          isBilingual || (canOverrideDefaults && glossaryOption === 'none')
+            ? undefined
+            : canOverrideDefaults && glossaryOption !== 'same'
+              ? glossaryOption
+              : targetLanguageName,
         thinkingLevel:
           hasUnlimitedAccess && thinkingSupport.supportsThinking
             ? thinkingOption
@@ -552,7 +574,66 @@ export default function ConvertBookModal({
                   isAdmin={isAdmin}
                   currentUser={currentUser}
                   onShowDefaultModelInfo={() => setShowModelInfo(true)}
+                  lockedCoverModelLabel={
+                    !canOverrideDefaults
+                      ? 'Meta: Muse Image (Default — Admin/BYOK to override)'
+                      : undefined
+                  }
                 />
+                {!isBilingual && (
+                  <div className="p-3.5 rounded-2xl bg-tj-bg-recessed/50 border border-tj-border-main space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="convert-glossary-select"
+                        className="text-xs font-semibold text-tj-text-main"
+                      >
+                        Vocabulary Glossary
+                      </label>
+                      {!canOverrideDefaults && (
+                        <span className="text-[10px] text-tj-text-muted">
+                          Default (Admin/BYOK to override)
+                        </span>
+                      )}
+                    </div>
+                    {canOverrideDefaults ? (
+                      <select
+                        id="convert-glossary-select"
+                        value={glossaryOption}
+                        onChange={(e) => setGlossaryOption(e.target.value)}
+                        className="w-full p-2.5 rounded-xl border border-tj-border-main bg-tj-bg-card text-tj-text-main text-sm focus:border-tj-primary focus:outline-none cursor-pointer"
+                      >
+                        <option value="same">
+                          Same as story ({targetLanguageName}) — Default
+                        </option>
+                        <option value="none">Skip glossary generation</option>
+                        <optgroup label="Override glossary language">
+                          {sortedLanguages.map((lang) => (
+                            <option key={lang.code} value={lang.name}>
+                              {lang.flag} {lang.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    ) : (
+                      <>
+                        <select
+                          id="convert-glossary-select"
+                          value="same"
+                          disabled
+                          className="w-full p-2.5 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main text-sm opacity-80 cursor-not-allowed"
+                        >
+                          <option value="same">
+                            Same as story ({targetLanguageName}) — Default
+                          </option>
+                        </select>
+                        <p className="text-[11px] text-tj-text-muted">
+                          Only Admin or BYOK users can override default cover
+                          and glossary settings.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
                 {isByokActive && (
                   <p className="text-[11px] text-tj-text-muted px-1">
                     Estimated BYOK cost for {sourceChaptersCount} chapters using{' '}
@@ -583,6 +664,23 @@ export default function ConvertBookModal({
                   >
                     {remainingFreeChapters} /{' '}
                     {FREE_DAILY_CONVERSION_CHAPTER_LIMIT} chapters left today
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-tj-text-muted pt-0.5">
+                  <span>
+                    Cover:{' '}
+                    <strong className="text-tj-text-main">
+                      Meta: Muse Image
+                    </strong>
+                  </span>
+                  <span>
+                    Glossary:{' '}
+                    <strong className="text-tj-text-main">
+                      {isBilingual
+                        ? 'Inline bilingual translations'
+                        : `${targetLanguageName} (same as story)`}
+                    </strong>
                   </span>
                 </div>
 

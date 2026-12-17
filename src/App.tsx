@@ -423,8 +423,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
   const handleConversionSynced = (
     story: Story,
     isNewStory: boolean,
-    isCompleted: boolean,
-    requestedCoverModel?: string,
+    _isCompleted: boolean,
+    _requestedCoverModel?: string,
   ) => {
     if (isNewStory) {
       setSelectedStory(story);
@@ -438,20 +438,6 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       prev.includes(story.id) ? prev : [...prev, story.id],
     );
     loadStoriesMetadata({ refresh: true, storyId: story.id });
-
-    // Trigger optional AI cover generation only for Admin/BYOK when fully completed
-    const canGenerateCover =
-      Boolean(currentUser?.isAdmin) || Boolean(customOpenRouterKey?.trim());
-    if (
-      isCompleted &&
-      story.isCompleted &&
-      canGenerateCover &&
-      requestedCoverModel &&
-      requestedCoverModel !== 'generic' &&
-      !generatingCoverIds.has(story.id)
-    ) {
-      void handleGenerateCover(story.id, false, requestedCoverModel);
-    }
   };
 
   // Story generation — all state and handlers live in the hook

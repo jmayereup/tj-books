@@ -120,6 +120,12 @@ export const FREE_MODEL_IDS = new Set<string>([
 /** Default model used for converting existing library books across all tiers. */
 export const DEFAULT_CONVERSION_MODEL = '~google/gemini-neon-latest';
 
+/** Default cover image model used for converted library books unless overridden by Admin/BYOK. */
+export const DEFAULT_CONVERSION_COVER_MODEL = 'meta/muse-image';
+
+/** Default glossary model used for converted library books unless overridden by Admin/BYOK. */
+export const DEFAULT_CONVERSION_GLOSSARY_MODEL = '~z-ai/glm-flash-latest';
+
 /** Maximum number of chapters a free-tier user can convert per UTC day. */
 export const FREE_DAILY_CONVERSION_CHAPTER_LIMIT = 10;
 

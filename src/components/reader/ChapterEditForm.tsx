@@ -20,6 +20,7 @@ import {
   type VocabularyTerm,
 } from '../../types';
 import { buildApiHeaders } from '../../utils/modelUtils';
+import { canOverrideConversionDefaults } from '../../utils/permissionUtils';
 
 interface ChapterEditFormProps {
   story: Story;
@@ -65,12 +66,25 @@ export default function ChapterEditForm({
   const [selectedModel, setSelectedModel] = useState<string>(
     defaultStoryModel || '~deepseek/deepseek-flash-latest',
   );
+  const isConvertedStory = Boolean(story.sourceStoryId);
+  const canOverrideConvertedGlossary = canOverrideConversionDefaults(
+    currentUser?.isAdmin === true,
+    customOpenRouterKey,
+  );
   const [selectedGlossaryLanguage, setSelectedGlossaryLanguage] =
-    useState<string>(translationTargetLanguage || 'English');
+    useState<string>(
+      isConvertedStory
+        ? story.language
+        : translationTargetLanguage || 'English',
+    );
 
   useEffect(() => {
-    setSelectedGlossaryLanguage(translationTargetLanguage || 'English');
-  }, [translationTargetLanguage]);
+    setSelectedGlossaryLanguage(
+      isConvertedStory
+        ? story.language
+        : translationTargetLanguage || 'English',
+    );
+  }, [isConvertedStory, story.language, translationTargetLanguage]);
 
   useEffect(() => {
     if (customOpenRouterKey && defaultStoryModel) {
@@ -122,10 +136,14 @@ export default function ChapterEditForm({
           userId: currentUser?.uid,
           userEmail: currentUser?.email,
           translationLanguage:
-            translationLang ||
-            story.translationLanguage ||
-            useUIStore.getState().translationTargetLanguage ||
-            'English',
+            isConvertedStory && !canOverrideConvertedGlossary
+              ? story.language
+              : translationLang ||
+                (isConvertedStory
+                  ? story.language
+                  : story.translationLanguage ||
+                    useUIStore.getState().translationTargetLanguage ||
+                    'English'),
         }),
       });
 
@@ -287,8 +305,14 @@ export default function ChapterEditForm({
             <div className="relative">
               <select
                 value={selectedGlossaryLanguage}
+                disabled={isConvertedStory && !canOverrideConvertedGlossary}
+                title={
+                  isConvertedStory && !canOverrideConvertedGlossary
+                    ? 'Only Admin or BYOK users can override glossary language for converted books'
+                    : undefined
+                }
                 onChange={(e) => setSelectedGlossaryLanguage(e.target.value)}
-                className="pl-2 pr-7 py-1.5 bg-white dark:bg-slate-900 border border-tj-border-main rounded text-xs font-semibold text-tj-text-main focus:outline-none focus:ring-1 focus:ring-tj-primary cursor-pointer appearance-none"
+                className="pl-2 pr-7 py-1.5 bg-white dark:bg-slate-900 border border-tj-border-main rounded text-xs font-semibold text-tj-text-main focus:outline-none focus:ring-1 focus:ring-tj-primary cursor-pointer appearance-none disabled:opacity-70 disabled:cursor-not-allowed"
               >
                 {SUPPORTED_LANGUAGES.map((lang) => (
                   <option key={lang.code} value={lang.name}>

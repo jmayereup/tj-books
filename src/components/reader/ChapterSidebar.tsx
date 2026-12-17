@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AI_MODELS,
   COVER_IMAGE_MODELS,
+  DEFAULT_CONVERSION_COVER_MODEL,
   FREE_DAILY_CONVERSION_CHAPTER_LIMIT,
   FREE_MODEL_IDS,
   FRONTIER_LATEST_MODELS,
@@ -40,6 +41,7 @@ import { getModelDisplayName } from '../../utils/modelUtils';
 import { extractChapterOutline } from '../../utils/outlineParser';
 import {
   canCreateNewBooks,
+  canOverrideConversionDefaults,
   getRemainingFreeConversionChapters,
 } from '../../utils/permissionUtils';
 import { calculateEstimatedUsage } from '../../utils/storyEstimation';
@@ -137,9 +139,21 @@ export default function ChapterSidebar({
     setIsAgeVerified,
   } = useUIStore();
   const [isGeneratingCover, setIsGeneratingCover] = useState<boolean>(false);
+  const isConvertedStory = Boolean(story.sourceStoryId);
+  const canOverrideConvertedDefaults = canOverrideConversionDefaults(
+    currentUser?.isAdmin === true,
+    customOpenRouterKey,
+  );
   const [selectedGlossaryLanguage, setSelectedGlossaryLanguage] =
-    useState<string>(translationTargetLanguage || 'English');
+    useState<string>(
+      isConvertedStory
+        ? story.language
+        : translationTargetLanguage || 'English',
+    );
   const [selectedCoverModel, setSelectedCoverModel] = useState<string>(() => {
+    if (isConvertedStory) {
+      return DEFAULT_CONVERSION_COVER_MODEL;
+    }
     const fallback = 'google/gemini-3.1-flash-lite-image';
     if (!defaultCoverModel) return fallback;
     if (isMuseModel(defaultCoverModel) && !isAgeVerified) return fallback;
@@ -151,11 +165,15 @@ export default function ChapterSidebar({
   );
 
   useEffect(() => {
+    if (isConvertedStory) {
+      setSelectedCoverModel(DEFAULT_CONVERSION_COVER_MODEL);
+      return;
+    }
     if (defaultCoverModel) {
       if (isMuseModel(defaultCoverModel) && !isAgeVerified) return;
       setSelectedCoverModel(defaultCoverModel);
     }
-  }, [defaultCoverModel, isAgeVerified]);
+  }, [isConvertedStory, defaultCoverModel, isAgeVerified]);
 
   const handleCoverModelChange = (modelId: string) => {
     if (isMuseModel(modelId) && !isAgeVerified) {
@@ -167,8 +185,12 @@ export default function ChapterSidebar({
   };
 
   useEffect(() => {
-    setSelectedGlossaryLanguage(translationTargetLanguage || 'English');
-  }, [translationTargetLanguage]);
+    setSelectedGlossaryLanguage(
+      isConvertedStory
+        ? story.language
+        : translationTargetLanguage || 'English',
+    );
+  }, [isConvertedStory, story.language, translationTargetLanguage]);
 
   const [chapterGuidance, setChapterGuidance] = useState<string>('');
   const [regenerateGuidance, setRegenerateGuidance] = useState<string>('');
@@ -573,7 +595,9 @@ export default function ChapterSidebar({
                     ? remainingInBook
                     : Math.min(remainingInBook, remainingToday);
                   const isDailyCapReached =
-                    Boolean(currentUser) && !hasUnlimited && remainingToday <= 0;
+                    Boolean(currentUser) &&
+                    !hasUnlimited &&
+                    remainingToday <= 0;
 
                   return (
                     <div className="p-3 rounded-xl bg-tj-bg-recessed border border-tj-border-main space-y-2.5">
@@ -596,7 +620,8 @@ export default function ChapterSidebar({
                             {' '}
                             You have{' '}
                             <strong>
-                              {remainingToday}/{FREE_DAILY_CONVERSION_CHAPTER_LIMIT}
+                              {remainingToday}/
+                              {FREE_DAILY_CONVERSION_CHAPTER_LIMIT}
                             </strong>{' '}
                             daily conversion chapter
                             {remainingToday === 1 ? '' : 's'} remaining today.
@@ -615,7 +640,8 @@ export default function ChapterSidebar({
                       ) : isDailyCapReached ? (
                         <div className="space-y-2">
                           <p className="text-[10px] text-rose-600 dark:text-rose-400 font-medium">
-                            Daily 10-chapter conversion limit reached. Return tomorrow or add your own OpenRouter key.
+                            Daily 10-chapter conversion limit reached. Return
+                            tomorrow or add your own OpenRouter key.
                           </p>
                           {onOpenSettings && (
                             <button
@@ -670,7 +696,9 @@ export default function ChapterSidebar({
                     OpenRouter API Key Required
                   </p>
                   <p className="leading-relaxed">
-                    Free accounts can convert existing library books (up to 10 chapters/day). Add an OpenRouter API key in Settings to write additional chapters.
+                    Free accounts can convert existing library books (up to 10
+                    chapters/day). Add an OpenRouter API key in Settings to
+                    write additional chapters.
                   </p>
                   {onOpenSettings && (
                     <button
@@ -683,79 +711,84 @@ export default function ChapterSidebar({
                   )}
                 </div>
               ) : (
-              <div className="space-y-3">
-                {/* NEXT CHAPTER SPECIFIC GUIDANCE PROMPT BOX */}
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-1.5 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-tj-primary" />
-                    Guide Chapter {currentChaptersLoaded + 1}
-                  </label>
-                  <textarea
-                    disabled={!isOnline}
-                    value={chapterGuidance}
-                    onChange={(e) => setChapterGuidance(e.target.value)}
-                    placeholder={
-                      isOnline
-                        ? 'e.g. Include a conversation about a clock, or introduce a detective named Marco.'
-                        : 'AI guidance is offline.'
-                    }
-                    rows={3}
-                    className="w-full text-xs p-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main placeholder:text-tj-text-muted/50 focus:border-tj-primary focus:outline-none resize-none disabled:opacity-50"
-                  />
-                </div>
+                <div className="space-y-3">
+                  {/* NEXT CHAPTER SPECIFIC GUIDANCE PROMPT BOX */}
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-1.5 flex items-center gap-1">
+                      <Sparkles className="w-3 h-3 text-tj-primary" />
+                      Guide Chapter {currentChaptersLoaded + 1}
+                    </label>
+                    <textarea
+                      disabled={!isOnline}
+                      value={chapterGuidance}
+                      onChange={(e) => setChapterGuidance(e.target.value)}
+                      placeholder={
+                        isOnline
+                          ? 'e.g. Include a conversation about a clock, or introduce a detective named Marco.'
+                          : 'AI guidance is offline.'
+                      }
+                      rows={3}
+                      className="w-full text-xs p-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main placeholder:text-tj-text-muted/50 focus:border-tj-primary focus:outline-none resize-none disabled:opacity-50"
+                    />
+                  </div>
 
-                <button
-                  disabled={
-                    isLoadingNext || isAutoGeneratingRemaining || !isOnline
-                  }
-                  onClick={handleNextChapterWrite}
-                  className="w-full flex items-center justify-center gap-1.5 py-2.5 px-3 bg-tj-primary hover:bg-tj-primary-hover disabled:bg-slate-300 dark:bg-tj-primary dark:hover:bg-tj-primary-hover text-tj-bg-main text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isLoadingNext && !isAutoGeneratingRemaining ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Generating Ch {currentChaptersLoaded + 1}...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronRight className="w-4 h-4" />
+                  <button
+                    disabled={
+                      isLoadingNext || isAutoGeneratingRemaining || !isOnline
+                    }
+                    onClick={handleNextChapterWrite}
+                    className="w-full flex items-center justify-center gap-1.5 py-2.5 px-3 bg-tj-primary hover:bg-tj-primary-hover disabled:bg-slate-300 dark:bg-tj-primary dark:hover:bg-tj-primary-hover text-tj-bg-main text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isLoadingNext && !isAutoGeneratingRemaining ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>
+                          Generating Ch {currentChaptersLoaded + 1}...
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronRight className="w-4 h-4" />
+                        <span>
+                          Write Chapter {currentChaptersLoaded + 1}
+                          {isPaid &&
+                            !isFreeModel &&
+                            ` (${nextChapterCreditCost} ${nextChapterCreditCost === 1 ? 'credit' : 'credits'})`}
+                          {!isOnline && ' (Online Only)'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    disabled={
+                      isLoadingNext || isAutoGeneratingRemaining || !isOnline
+                    }
+                    onClick={onAutoGenerateAll}
+                    className="w-full py-2 px-3 border border-dashed border-tj-primary-border hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs font-medium rounded-xl transition-colors cursor-pointer bg-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isAutoGeneratingRemaining ? (
+                      <span className="flex items-center justify-center gap-1.5 text-tj-primary">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Writing Ch {currentChaptersLoaded + 1}–
+                        {Math.min(
+                          currentChaptersLoaded + 5,
+                          totalChaptersCount,
+                        )}{' '}
+                        of {totalChaptersCount}
+                      </span>
+                    ) : (
                       <span>
-                        Write Chapter {currentChaptersLoaded + 1}
+                        {isAutoGenerationPaused
+                          ? 'Resume Auto-Writing'
+                          : 'Auto-Write Remaining'}
                         {isPaid &&
                           !isFreeModel &&
-                          ` (${nextChapterCreditCost} ${nextChapterCreditCost === 1 ? 'credit' : 'credits'})`}
-                        {!isOnline && ' (Online Only)'}
+                          ` (Est. ${autoCreditCost} ${autoCreditCost === 1 ? 'credit' : 'credits'})`}
                       </span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  disabled={
-                    isLoadingNext || isAutoGeneratingRemaining || !isOnline
-                  }
-                  onClick={onAutoGenerateAll}
-                  className="w-full py-2 px-3 border border-dashed border-tj-primary-border hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs font-medium rounded-xl transition-colors cursor-pointer bg-transparent disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isAutoGeneratingRemaining ? (
-                    <span className="flex items-center justify-center gap-1.5 text-tj-primary">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Writing Ch {currentChaptersLoaded + 1}–
-                      {Math.min(currentChaptersLoaded + 5, totalChaptersCount)}{' '}
-                      of {totalChaptersCount}
-                    </span>
-                  ) : (
-                    <span>
-                      {isAutoGenerationPaused
-                        ? 'Resume Auto-Writing'
-                        : 'Auto-Write Remaining'}
-                      {isPaid &&
-                        !isFreeModel &&
-                        ` (Est. ${autoCreditCost} ${autoCreditCost === 1 ? 'credit' : 'credits'})`}
-                    </span>
-                  )}
-                </button>
-              </div>
+                    )}
+                  </button>
+                </div>
               )
             ) : (
               <div className="space-y-2">
@@ -776,10 +809,20 @@ export default function ChapterSidebar({
                           <div className="relative">
                             <select
                               value={selectedGlossaryLanguage}
+                              disabled={
+                                isConvertedStory &&
+                                !canOverrideConvertedDefaults
+                              }
+                              title={
+                                isConvertedStory &&
+                                !canOverrideConvertedDefaults
+                                  ? 'Only Admin or BYOK users can override glossary language for converted books'
+                                  : undefined
+                              }
                               onChange={(e) =>
                                 setSelectedGlossaryLanguage(e.target.value)
                               }
-                              className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 cursor-pointer appearance-none"
+                              className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 cursor-pointer appearance-none disabled:opacity-70 disabled:cursor-not-allowed"
                             >
                               {SUPPORTED_LANGUAGES.map((lang) => (
                                 <option key={lang.code} value={lang.name}>
@@ -816,10 +859,20 @@ export default function ChapterSidebar({
                           <div className="relative">
                             <select
                               value={selectedGlossaryLanguage}
+                              disabled={
+                                isConvertedStory &&
+                                !canOverrideConvertedDefaults
+                              }
+                              title={
+                                isConvertedStory &&
+                                !canOverrideConvertedDefaults
+                                  ? 'Only Admin or BYOK users can override glossary language for converted books'
+                                  : undefined
+                              }
                               onChange={(e) =>
                                 setSelectedGlossaryLanguage(e.target.value)
                               }
-                              className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 cursor-pointer appearance-none"
+                              className="w-full pl-3 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-violet-500 cursor-pointer appearance-none disabled:opacity-70 disabled:cursor-not-allowed"
                             >
                               {SUPPORTED_LANGUAGES.map((lang) => (
                                 <option key={lang.code} value={lang.name}>

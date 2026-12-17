@@ -23,6 +23,15 @@ export const canCreateNewBooks = (
 ): boolean => isAdmin || isPaid || Boolean(customOpenRouterKey?.trim());
 
 /**
+ * Returns true if the user can override default conversion cover/glossary settings
+ * (strictly Admin or BYOK users; Free and non-BYOK Paid users cannot override).
+ */
+export const canOverrideConversionDefaults = (
+  isAdmin: boolean,
+  customOpenRouterKey?: string | null,
+): boolean => isAdmin || Boolean(customOpenRouterKey?.trim());
+
+/**
  * Returns the number of chapters the user has converted today (UTC date).
  */
 export const getDailyConvertedChaptersUsed = (

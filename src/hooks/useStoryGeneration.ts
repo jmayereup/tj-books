@@ -18,7 +18,11 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_CONVERSION_MODEL } from '../constants/models';
+import {
+  DEFAULT_CONVERSION_COVER_MODEL,
+  DEFAULT_CONVERSION_GLOSSARY_MODEL,
+  DEFAULT_CONVERSION_MODEL,
+} from '../constants/models';
 import { createStory, dbService } from '../services/db';
 import { saveStory as saveStoryToOffline } from '../services/storage/offlineStorage';
 import type { IUser } from '../services/types';
@@ -35,6 +39,7 @@ import { fetchWithRetry, sleep } from '../utils/fetchWithRetry';
 import { buildApiHeaders, getModelBaseName } from '../utils/modelUtils';
 import {
   canCreateNewBooks,
+  canOverrideConversionDefaults,
   checkConversionPermission,
   checkGenerationPermission,
 } from '../utils/permissionUtils';
@@ -78,6 +83,9 @@ export interface ConvertBookConfig {
   chapterLength?: number;
   model?: string;
   coverModel?: string;
+  generateGlossary?: boolean;
+  glossaryLanguage?: string;
+  glossaryModel?: string;
   thinkingLevel?: string;
   thinkingBudget?: number;
   temperature?: number;
@@ -325,13 +333,18 @@ export const useStoryGeneration = (
         if (freshCount > lastSyncedChapters) {
           let deltaCredits = 0;
           if (!isFreeModel(freshStory.model || baseStory.model)) {
-            for (let chNum = lastSyncedChapters + 1; chNum <= freshCount; chNum++) {
+            for (
+              let chNum = lastSyncedChapters + 1;
+              chNum <= freshCount;
+              chNum++
+            ) {
               const chapterCost = calculateChapterCreditCost(
                 chNum,
                 chNum - 1,
                 freshStory.chapterLength || baseStory.chapterLength || 300,
                 freshStory.model ?? baseStory.model ?? '',
-                freshStory.initialCreditsEstimate ?? baseStory.initialCreditsEstimate,
+                freshStory.initialCreditsEstimate ??
+                  baseStory.initialCreditsEstimate,
                 runningCreditsCharged,
               );
               deltaCredits += chapterCost;
@@ -341,7 +354,9 @@ export const useStoryGeneration = (
 
           if (onGenerationSuccess) {
             onGenerationSuccess(
-              freshStory.model || baseStory.model || '~deepseek/deepseek-flash-latest',
+              freshStory.model ||
+                baseStory.model ||
+                '~deepseek/deepseek-flash-latest',
               deltaCredits,
               !hasNotifiedCreated,
             );
@@ -363,7 +378,10 @@ export const useStoryGeneration = (
           }
         }
       } catch (syncErr) {
-        console.warn('[useStoryGeneration] Failed to sync story from PocketBase:', syncErr);
+        console.warn(
+          '[useStoryGeneration] Failed to sync story from PocketBase:',
+          syncErr,
+        );
       }
     };
 
@@ -373,11 +391,14 @@ export const useStoryGeneration = (
         let job: ServerStoryJobSnapshot | null = null;
 
         try {
-          const res = await fetch(`/api/stories/jobs/${encodeURIComponent(storyId)}`, {
-            method: 'GET',
-            headers,
-            signal: pollSignal,
-          });
+          const res = await fetch(
+            `/api/stories/jobs/${encodeURIComponent(storyId)}`,
+            {
+              method: 'GET',
+              headers,
+              signal: pollSignal,
+            },
+          );
           if (!res.ok) {
             throw new Error(`Status check failed (${res.status})`);
           }
@@ -385,7 +406,10 @@ export const useStoryGeneration = (
           job = (data?.job as ServerStoryJobSnapshot | null) ?? null;
           consecutivePollErrors = 0;
         } catch (pollErr: unknown) {
-          if (pollSignal.aborted || (pollErr as { name?: string })?.name === 'AbortError') {
+          if (
+            pollSignal.aborted ||
+            (pollErr as { name?: string })?.name === 'AbortError'
+          ) {
             return;
           }
           consecutivePollErrors++;
@@ -452,7 +476,10 @@ export const useStoryGeneration = (
         await sleep(JOB_POLL_INTERVAL_MS, pollSignal);
       }
     } catch (err: unknown) {
-      if (pollSignal.aborted || (err as { name?: string })?.name === 'AbortError') {
+      if (
+        pollSignal.aborted ||
+        (err as { name?: string })?.name === 'AbortError'
+      ) {
         return;
       }
       const e = err as { message?: string };
@@ -530,11 +557,14 @@ export const useStoryGeneration = (
     const activeJobId = activeJobStoryIdRef.current;
     if (activeJobId) {
       const headers = buildApiHeaders(customOpenRouterKey);
-      void fetch(`/api/stories/jobs/${encodeURIComponent(activeJobId)}/cancel`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ userId: currentUser?.uid }),
-      }).catch((err) => {
+      void fetch(
+        `/api/stories/jobs/${encodeURIComponent(activeJobId)}/cancel`,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ userId: currentUser?.uid }),
+        },
+      ).catch((err) => {
         console.warn('[useStoryGeneration] Failed to cancel server job:', err);
       });
       activeJobStoryIdRef.current = null;
@@ -882,10 +912,13 @@ export const useStoryGeneration = (
     const resolvedModel = hasUnlimitedAccess
       ? config.model || DEFAULT_CONVERSION_MODEL
       : DEFAULT_CONVERSION_MODEL;
-    const canCustomCover = isAdmin || Boolean(customOpenRouterKey?.trim());
-    const resolvedCoverModel = canCustomCover
-      ? config.coverModel || 'generic'
-      : 'generic';
+    const canOverrideDefaults = canOverrideConversionDefaults(
+      isAdmin,
+      customOpenRouterKey,
+    );
+    const resolvedCoverModel = canOverrideDefaults
+      ? config.coverModel || DEFAULT_CONVERSION_COVER_MODEL
+      : DEFAULT_CONVERSION_COVER_MODEL;
     const isBilingual =
       config.cefrLevel === 'Pre-A1' || config.cefrLevel === 'A1';
     const resolvedTranslationLanguage = isBilingual
@@ -893,6 +926,20 @@ export const useStoryGeneration = (
         useUIStore.getState().translationTargetLanguage ||
         'English'
       : '';
+    const resolvedGenerateGlossary = isBilingual
+      ? false
+      : canOverrideDefaults && typeof config.generateGlossary === 'boolean'
+        ? config.generateGlossary
+        : true;
+    const resolvedGlossaryLanguage = !resolvedGenerateGlossary
+      ? ''
+      : canOverrideDefaults && config.glossaryLanguage?.trim()
+        ? config.glossaryLanguage.trim()
+        : config.language;
+    const resolvedGlossaryModel =
+      canOverrideDefaults && config.glossaryModel?.trim()
+        ? config.glossaryModel.trim()
+        : DEFAULT_CONVERSION_GLOSSARY_MODEL;
 
     setActiveJobMode('convert');
     setIsAutoGenerating(true);
@@ -917,11 +964,16 @@ export const useStoryGeneration = (
           cefrLevel: config.cefrLevel,
           genre: sourceStory.genre,
           totalChapters: sourceChaptersCount,
-          chapterLength: config.chapterLength || sourceStory.chapterLength || 300,
+          chapterLength:
+            config.chapterLength || sourceStory.chapterLength || 300,
           targetChapterLength:
             config.chapterLength || sourceStory.chapterLength || 300,
           translationLanguage: resolvedTranslationLanguage,
           model: resolvedModel,
+          coverModel: resolvedCoverModel,
+          generateGlossary: resolvedGenerateGlossary,
+          glossaryLanguage: resolvedGlossaryLanguage,
+          glossaryModel: resolvedGlossaryModel,
           thinkingLevel: config.thinkingLevel,
           thinkingBudget: config.thinkingBudget,
           temperature: config.temperature,
@@ -960,7 +1012,9 @@ export const useStoryGeneration = (
       const resolvedStoryId: string | undefined =
         startData.storyId || startData.job?.storyId;
       if (!resolvedStoryId) {
-        throw new Error('Server did not return a storyId for the conversion job.');
+        throw new Error(
+          'Server did not return a storyId for the conversion job.',
+        );
       }
 
       const serverStory =
@@ -1027,7 +1081,9 @@ export const useStoryGeneration = (
   // Continue converting remaining chapters of an in-progress converted book
   // ---------------------------------------------------------------------------
 
-  const handleContinueConversion = async (targetStory: Story): Promise<void> => {
+  const handleContinueConversion = async (
+    targetStory: Story,
+  ): Promise<void> => {
     if (!currentUser) {
       onLoginRequired();
       return;
@@ -1665,11 +1721,19 @@ export const useStoryGeneration = (
         modelId ||
         useUIStore.getState().defaultGlossaryModel ||
         '~z-ai/glm-flash-latest';
-      const targetTransLang =
-        translationLanguage ||
-        story.translationLanguage ||
-        useUIStore.getState().translationTargetLanguage ||
-        'English';
+      const isConvertedStory = Boolean(story.sourceStoryId);
+      const canOverride = canOverrideConversionDefaults(
+        currentUser?.isAdmin === true,
+        customOpenRouterKey,
+      );
+      const targetTransLang = isConvertedStory
+        ? canOverride
+          ? translationLanguage || story.language
+          : story.language
+        : translationLanguage ||
+          story.translationLanguage ||
+          useUIStore.getState().translationTargetLanguage ||
+          'English';
 
       let completedCount = 0;
 
@@ -1809,10 +1873,16 @@ export const useStoryGeneration = (
         }
       }
 
+      const isSameLanguageGlossary =
+        targetTransLang.trim().toLowerCase() ===
+        story.language.trim().toLowerCase();
+
       onStoryUpdated({
         ...story,
         chapters: [...updatedChapters],
-        translationLanguage: targetTransLang,
+        ...(isSameLanguageGlossary
+          ? {}
+          : { translationLanguage: targetTransLang }),
         isUnsaved: true,
       });
 

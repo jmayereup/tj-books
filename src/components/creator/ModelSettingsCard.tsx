@@ -34,6 +34,7 @@ interface ModelSettingsCardProps {
   currentUser: any;
   onShowDefaultModelInfo: () => void;
   onLogin?: (mode?: 'signin' | 'signup') => void;
+  lockedCoverModelLabel?: string;
 }
 
 export default function ModelSettingsCard({
@@ -50,6 +51,7 @@ export default function ModelSettingsCard({
   currentUser,
   onShowDefaultModelInfo,
   onLogin,
+  lockedCoverModelLabel,
 }: ModelSettingsCardProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -172,43 +174,54 @@ export default function ModelSettingsCard({
         </div>
         <select
           value={selectedCoverModel}
-          disabled={!currentUser}
+          disabled={
+            !currentUser ||
+            (Boolean(lockedCoverModelLabel) && !isByokActive && !isAdmin)
+          }
           onChange={(e) => onCoverModelSelectChange(e.target.value)}
           className="w-full p-2.5 rounded-xl border border-tj-border-main bg-tj-bg-card text-tj-text-main text-sm focus:border-tj-primary focus:outline-none disabled:opacity-80 disabled:cursor-not-allowed disabled:bg-tj-bg-recessed cursor-pointer"
         >
-          <option value="generic">
-            🎨 Generic (Curated Genre Artwork - No AI)
-          </option>
-          {isByokActive || isAdmin ? (
-            <>
-              {COVER_IMAGE_MODELS.map((m) => {
-                const priceLabel = formatCoverModelPriceIndicator(m);
-                const ageBadge = isMuseModel(m.id) ? ' [18+]' : '';
-                return (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                    {ageBadge} {priceLabel}
-                  </option>
-                );
-              })}
-              {!COVER_IMAGE_MODELS.some((m) => m.id === selectedCoverModel) &&
-                selectedCoverModel !== 'generic' && (
-                  <option value={selectedCoverModel}>
-                    {selectedCoverModel} (Custom Model)
-                  </option>
-                )}
-            </>
+          {lockedCoverModelLabel && !isByokActive && !isAdmin ? (
+            <option value={selectedCoverModel}>{lockedCoverModelLabel}</option>
           ) : (
             <>
-              {COVER_IMAGE_MODELS.map((m) => {
-                const ageBadge = isMuseModel(m.id) ? ' [18+]' : '';
-                return (
-                  <option key={m.id} value={m.id} disabled>
-                    {m.name}
-                    {ageBadge} (Requires BYOK)
-                  </option>
-                );
-              })}
+              <option value="generic">
+                🎨 Generic (Curated Genre Artwork - No AI)
+              </option>
+              {isByokActive || isAdmin ? (
+                <>
+                  {COVER_IMAGE_MODELS.map((m) => {
+                    const priceLabel = formatCoverModelPriceIndicator(m);
+                    const ageBadge = isMuseModel(m.id) ? ' [18+]' : '';
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                        {ageBadge} {priceLabel}
+                      </option>
+                    );
+                  })}
+                  {!COVER_IMAGE_MODELS.some(
+                    (m) => m.id === selectedCoverModel,
+                  ) &&
+                    selectedCoverModel !== 'generic' && (
+                      <option value={selectedCoverModel}>
+                        {selectedCoverModel} (Custom Model)
+                      </option>
+                    )}
+                </>
+              ) : (
+                <>
+                  {COVER_IMAGE_MODELS.map((m) => {
+                    const ageBadge = isMuseModel(m.id) ? ' [18+]' : '';
+                    return (
+                      <option key={m.id} value={m.id} disabled>
+                        {m.name}
+                        {ageBadge} (Requires BYOK)
+                      </option>
+                    );
+                  })}
+                </>
+              )}
             </>
           )}
         </select>
