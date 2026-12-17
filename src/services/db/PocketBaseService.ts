@@ -610,6 +610,7 @@ export class PocketBaseService implements IDatabaseService {
           ? record.recentlyRead
           : (parseJsonField(record.recentlyRead) ?? []),
         streak: parseJsonField(record.streak),
+        notificationPrefs: parseJsonField(record.notificationPrefs),
         translationTargetLanguage: record.translationTargetLanguage || null,
         readerFontSize: record.readerFontSize,
         readerUseSerif: record.readerUseSerif,
@@ -763,6 +764,9 @@ export class PocketBaseService implements IDatabaseService {
     if (data.readerUseSerif !== undefined) {
       updateData.readerUseSerif = data.readerUseSerif;
     }
+    if (data.notificationPrefs !== undefined) {
+      updateData.notificationPrefs = data.notificationPrefs;
+    }
 
     await pb.collection('users').update(userId, updateData);
   }
@@ -772,6 +776,35 @@ export class PocketBaseService implements IDatabaseService {
   }
 
   // ── Streaks ────────────────────────────────────────────────────────────────
+
+  private parseStreakField(raw: unknown): UserStreakData {
+    const empty: UserStreakData = {
+      currentStreak: 0,
+      maxStreak: 0,
+      lastActiveDate: '',
+      activityHistory: [],
+    };
+    if (!raw) return empty;
+    let parsed: any = raw;
+    if (typeof raw === 'string') {
+      try {
+        parsed = JSON.parse(raw);
+      } catch (_e) {
+        return empty;
+      }
+    }
+    if (typeof parsed !== 'object' || parsed === null) return empty;
+    return {
+      currentStreak:
+        typeof parsed.currentStreak === 'number' ? parsed.currentStreak : 0,
+      maxStreak: typeof parsed.maxStreak === 'number' ? parsed.maxStreak : 0,
+      lastActiveDate:
+        typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : '',
+      activityHistory: Array.isArray(parsed.activityHistory)
+        ? parsed.activityHistory
+        : [],
+    };
+  }
 
   getLocalTodayStr(): string {
     return getLocalTodayStr();
@@ -786,12 +819,7 @@ export class PocketBaseService implements IDatabaseService {
       .collection('users')
       .getOne<AppUsersResponse>(userId);
 
-    const currentStreakData: UserStreakData = record.streak || {
-      currentStreak: 0,
-      maxStreak: 0,
-      lastActiveDate: '',
-      activityHistory: [],
-    };
+    const currentStreakData = this.parseStreakField(record.streak);
 
     const { currentStreak, maxStreak, lastActiveDate } =
       calculateStreakFromHistory(currentStreakData.activityHistory || [], {
@@ -814,7 +842,7 @@ export class PocketBaseService implements IDatabaseService {
       updated.maxStreak !== currentStreakData.maxStreak ||
       updated.lastActiveDate !== currentStreakData.lastActiveDate ||
       (updated.activityHistory?.length ?? 0) !==
-      (currentStreakData.activityHistory?.length ?? 0)
+        (currentStreakData.activityHistory?.length ?? 0)
     ) {
       await pb.collection('users').update(userId, { streak: updated });
     }
@@ -827,12 +855,7 @@ export class PocketBaseService implements IDatabaseService {
       .getOne<AppUsersResponse>(userId);
     const todayStr = this.getLocalTodayStr();
 
-    const currentStreakData: UserStreakData = record.streak || {
-      currentStreak: 0,
-      maxStreak: 0,
-      lastActiveDate: '',
-      activityHistory: [],
-    };
+    const currentStreakData = this.parseStreakField(record.streak);
 
     const history = [...(currentStreakData.activityHistory || [])];
     if (!history.includes(todayStr)) {
@@ -865,12 +888,7 @@ export class PocketBaseService implements IDatabaseService {
       .collection('users')
       .getOne<AppUsersResponse>(userId);
 
-    const currentStreakData: UserStreakData = record.streak || {
-      currentStreak: 0,
-      maxStreak: 0,
-      lastActiveDate: '',
-      activityHistory: [],
-    };
+    const currentStreakData = this.parseStreakField(record.streak);
 
     const combinedHistory = [
       ...(currentStreakData.activityHistory || []),

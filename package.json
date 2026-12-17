@@ -18,6 +18,8 @@
     "migrate:embed-schema": "tsx migrate_embed_story_schema.ts",
     "migrate:editions-schema": "tsx migrate_story_editions_schema.ts",
     "migrate:story-indexes": "tsx migrate_story_indexes.ts",
+    "migrate:notifications-schema": "tsx migrate_notifications_schema.ts",
+    "generate:vapid": "tsx scripts/generate-vapid-keys.ts",
     "flag-copyright:dry": "tsx migrate_copyright_flags.ts --dry",
     "flag-copyright": "tsx migrate_copyright_flags.ts",
     "generate-covers": "tsx scripts/generate-covers.ts",
@@ -44,6 +46,7 @@
     "react-dom": "^19.0.1",
     "sharp": "^0.35.1",
     "vite": "^6.2.3",
+    "web-push": "^4.0.0",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
@@ -53,6 +56,7 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "@types/web-push": "^3.6.4",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.1",
     "pocketbase-typegen": "^1.5.0",

@@ -202,14 +202,22 @@ export function useStreak(options: UseStreakOptions) {
           ),
         );
 
+        const useGuestBaseline =
+          (guestStreak.currentStreak ?? 0) > (dbStreak.currentStreak ?? 0) &&
+          Boolean(guestStreak.lastActiveDate);
+
         const { currentStreak, maxStreak, lastActiveDate } =
           calculateStreakFromHistory(mergedHistory, {
             previousMaxStreak: Math.max(
               dbStreak.maxStreak,
               guestStreak.maxStreak,
             ),
-            previousCurrentStreak: dbStreak.currentStreak,
-            previousLastActiveDate: dbStreak.lastActiveDate,
+            previousCurrentStreak: useGuestBaseline
+              ? guestStreak.currentStreak
+              : dbStreak.currentStreak,
+            previousLastActiveDate: useGuestBaseline
+              ? guestStreak.lastActiveDate
+              : dbStreak.lastActiveDate,
           });
 
         const mergedStreak: UserStreakData = {

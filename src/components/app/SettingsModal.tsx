@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Bell,
   ChevronDown,
   Cpu,
   ExternalLink,
@@ -7,11 +8,12 @@ import {
   Info,
   Key,
   Lock,
+  Send,
   Settings,
   X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   COVER_IMAGE_MODELS,
   FRONTIER_LATEST_MODELS,
@@ -27,7 +29,11 @@ import {
 } from '../../services/modelPricingService';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
-import { SUPPORTED_LANGUAGES } from '../../types';
+import {
+  CEFR_LEVELS,
+  SUPPORTED_LANGUAGES,
+  type UserNotificationPreferences,
+} from '../../types';
 import { buildApiHeaders } from '../../utils/modelUtils';
 import AgeVerificationModal from '../creator/AgeVerificationModal';
 
@@ -36,6 +42,22 @@ interface SettingsModalProps {
   onClose: () => void;
   handleSaveCustomOpenRouterKey: (key: string) => void;
   isPaid: boolean;
+  initialSection?: 'general' | 'notifications';
+  notificationPrefs?: UserNotificationPreferences | null;
+  availableLibraryLanguages?: string[];
+  pushSupported?: boolean;
+  isIosSafariWithoutPwa?: boolean;
+  pushPermission?: NotificationPermission | 'unsupported';
+  vapidAvailable?: boolean;
+  isSubscribedOnThisDevice?: boolean;
+  isPushBusy?: boolean;
+  pushError?: string | null;
+  onUpdateNotificationPrefs?: (
+    patch: Partial<UserNotificationPreferences>,
+  ) => Promise<void>;
+  onEnablePush?: () => Promise<boolean>;
+  onDisablePush?: () => Promise<boolean>;
+  onSendTestPush?: () => Promise<{ success: boolean; message: string }>;
 }
 
 function resolveModelSelection(
@@ -54,6 +76,20 @@ export default function SettingsModal({
   onClose,
   handleSaveCustomOpenRouterKey,
   isPaid,
+  initialSection = 'general',
+  notificationPrefs = null,
+  availableLibraryLanguages = [],
+  pushSupported = false,
+  isIosSafariWithoutPwa = false,
+  pushPermission = 'unsupported',
+  vapidAvailable = false,
+  isSubscribedOnThisDevice = false,
+  isPushBusy = false,
+  pushError = null,
+  onUpdateNotificationPrefs,
+  onEnablePush,
+  onDisablePush,
+  onSendTestPush,
 }: SettingsModalProps) {
   const {
     customOpenRouterKey,
@@ -88,6 +124,30 @@ export default function SettingsModal({
   const [apiKeyInput, setApiKeyInput] = useState<string>(
     customOpenRouterKey || '',
   );
+  const notificationsSectionRef = useRef<HTMLDivElement>(null);
+  const [testPushResult, setTestPushResult] = useState<{
+    success: boolean;
+    message: string;
+  } | null>(null);
+  const [isSendingTestPush, setIsSendingTestPush] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && initialSection === 'notifications') {
+      const timer = setTimeout(() => {
+        notificationsSectionRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, initialSection]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setTestPushResult(null);
+    }
+  }, [isOpen]);
 
   // Default Story Model selection state
   const initialStory = resolveModelSelection(
@@ -377,6 +437,344 @@ export default function SettingsModal({
               Select the language you want looked up words translated into.
             </p>
           </div>
+
+          {/* Notifications & Study Languages */}
+          {currentUser && notificationPrefs && onUpdateNotificationPrefs && (
+            <div
+              id="settings-notifications-section"
+              ref={notificationsSectionRef}
+              className="space-y-4 pt-3 border-t border-tj-border-main"
+            >
+              <div className="flex items-center gap-1.5">
+                <Bell className="w-3.5 h-3.5 text-tj-primary" />
+                <span className="text-[10px] font-mono uppercase tracking-wider text-tj-text-muted font-bold">
+                  Notifications &amp; Study Languages
+                </span>
+              </div>
+
+              {/* Studied Languages */}
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-tj-text-main">
+                  Languages You&apos;re Studying
+                </label>
+                {notificationPrefs.studyLanguages.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {notificationPrefs.studyLanguages.map((lang) => (
+                      <span
+                        key={lang}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25"
+                      >
+                        <span>{lang}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void onUpdateNotificationPrefs({
+                              studyLanguages:
+                                notificationPrefs.studyLanguages.filter(
+                                  (l) => l !== lang,
+                                ),
+                            });
+                          }}
+                          className="hover:text-rose-500 cursor-pointer bg-transparent border-0 p-0 leading-none"
+                          aria-label={`Remove ${lang}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="relative">
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const selected = e.target.value;
+                      if (!selected) return;
+                      if (
+                        !notificationPrefs.studyLanguages.includes(selected)
+                      ) {
+                        void onUpdateNotificationPrefs({
+                          studyLanguages: [
+                            ...notificationPrefs.studyLanguages,
+                            selected,
+                          ],
+                        });
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-tj-bg-recessed/60 border border-tj-border-main rounded-lg text-tj-text-main text-xs font-semibold focus:border-tj-primary focus:outline-none cursor-pointer appearance-none"
+                  >
+                    <option value="">
+                      + Add a language you are studying...
+                    </option>
+                    {(() => {
+                      const librarySet = new Set(
+                        availableLibraryLanguages.map((l) => l.toLowerCase()),
+                      );
+                      const sorted = [...SUPPORTED_LANGUAGES].sort((a, b) => {
+                        const aInLib = librarySet.has(a.name.toLowerCase())
+                          ? 0
+                          : 1;
+                        const bInLib = librarySet.has(b.name.toLowerCase())
+                          ? 0
+                          : 1;
+                        if (aInLib !== bInLib) return aInLib - bInLib;
+                        return a.name.localeCompare(b.name);
+                      });
+                      return sorted
+                        .filter(
+                          (lang) =>
+                            !notificationPrefs.studyLanguages.includes(
+                              lang.name,
+                            ),
+                        )
+                        .map((lang) => (
+                          <option key={lang.code} value={lang.name}>
+                            {lang.flag} {lang.name}
+                          </option>
+                        ));
+                    })()}
+                  </select>
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-tj-text-muted pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Optional CEFR Level Filter */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold text-tj-text-muted">
+                  CEFR Level Filter (optional — leave empty for all levels)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {CEFR_LEVELS.map((lvl) => {
+                    const active = (
+                      notificationPrefs.studyLevels || []
+                    ).includes(lvl.code);
+                    return (
+                      <button
+                        key={lvl.code}
+                        type="button"
+                        onClick={() => {
+                          const current = notificationPrefs.studyLevels || [];
+                          const next = active
+                            ? current.filter((c) => c !== lvl.code)
+                            : [...current, lvl.code];
+                          void onUpdateNotificationPrefs({ studyLevels: next });
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
+                            : 'bg-tj-bg-recessed/50 text-tj-text-muted border-tj-border-main hover:border-tj-text-muted'
+                        }`}
+                      >
+                        {lvl.code}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* In-App Bell Toggle */}
+              <label className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-tj-bg-recessed/50 border border-tj-border-main/60 cursor-pointer">
+                <div>
+                  <span className="text-xs font-semibold text-tj-text-main block">
+                    In-App New Book Alerts
+                  </span>
+                  <span className="text-[10px] text-tj-text-muted">
+                    Show unread badge on the header bell for matching new books.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={notificationPrefs.inAppNewBooksEnabled}
+                  onChange={(e) => {
+                    void onUpdateNotificationPrefs({
+                      inAppNewBooksEnabled: e.target.checked,
+                    });
+                  }}
+                  className="w-4 h-4 accent-tj-primary cursor-pointer"
+                />
+              </label>
+
+              {/* Web Push Section */}
+              <div className="p-3 rounded-lg bg-tj-bg-recessed/60 border border-tj-border-main space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-bold text-tj-text-main block">
+                      Push Notifications (This Device)
+                    </span>
+                    <span className="text-[10px] text-tj-text-muted">
+                      Receive streak reminders &amp; new book alerts even when
+                      closed.
+                    </span>
+                  </div>
+                  {isSubscribedOnThisDevice && notificationPrefs.pushEnabled ? (
+                    <button
+                      type="button"
+                      disabled={isPushBusy}
+                      onClick={() => {
+                        if (onDisablePush) void onDisablePush();
+                      }}
+                      className="px-3 py-1.5 text-[11px] font-bold rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {isPushBusy ? 'Updating...' : 'Disable Push'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={
+                        isPushBusy ||
+                        !pushSupported ||
+                        !vapidAvailable ||
+                        pushPermission === 'denied' ||
+                        isIosSafariWithoutPwa
+                      }
+                      onClick={() => {
+                        if (onEnablePush) void onEnablePush();
+                      }}
+                      className="px-3 py-1.5 text-[11px] font-bold rounded-lg bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {isPushBusy ? 'Enabling...' : 'Enable Push'}
+                    </button>
+                  )}
+                </div>
+
+                {isIosSafariWithoutPwa && (
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 p-2 rounded">
+                    On iOS, tap <strong>Share → Add to Home Screen</strong> to
+                    install the app first, then enable push notifications.
+                  </p>
+                )}
+
+                {!isIosSafariWithoutPwa && !pushSupported && (
+                  <p className="text-[11px] text-tj-text-muted">
+                    Push notifications are not supported in this browser.
+                  </p>
+                )}
+
+                {pushSupported && !vapidAvailable && (
+                  <p className="text-[11px] text-tj-text-muted">
+                    Push notifications are not configured on this server yet.
+                  </p>
+                )}
+
+                {pushPermission === 'denied' && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                    Notifications are blocked for this site. Re-enable them in
+                    your browser&apos;s site settings.
+                  </p>
+                )}
+
+                {pushError && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                    {pushError}
+                  </p>
+                )}
+
+                {isSubscribedOnThisDevice && notificationPrefs.pushEnabled && (
+                  <div className="space-y-2.5 pt-2 border-t border-tj-border-main/60">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="text-xs font-medium text-tj-text-main">
+                        Daily Streak Reminder
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={notificationPrefs.streakReminderEnabled}
+                        onChange={(e) => {
+                          void onUpdateNotificationPrefs({
+                            streakReminderEnabled: e.target.checked,
+                          });
+                        }}
+                        className="w-4 h-4 accent-tj-primary cursor-pointer"
+                      />
+                    </label>
+
+                    {notificationPrefs.streakReminderEnabled && (
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-tj-text-muted text-[11px]">
+                          Reminder time ({notificationPrefs.timezone || 'UTC'})
+                        </span>
+                        <select
+                          value={notificationPrefs.reminderHour}
+                          onChange={(e) => {
+                            void onUpdateNotificationPrefs({
+                              reminderHour: Number.parseInt(e.target.value, 10),
+                            });
+                          }}
+                          className="px-2 py-1 rounded bg-tj-bg-card border border-tj-border-main text-xs font-semibold text-tj-text-main cursor-pointer"
+                        >
+                          {Array.from({ length: 24 }, (_, hour) => {
+                            const label =
+                              hour === 0
+                                ? '12:00 AM'
+                                : hour < 12
+                                  ? `${hour}:00 AM`
+                                  : hour === 12
+                                    ? '12:00 PM'
+                                    : `${hour - 12}:00 PM`;
+                            return (
+                              <option key={hour} value={hour}>
+                                {label}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
+
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="text-xs font-medium text-tj-text-main">
+                        New Books Push Alerts
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={notificationPrefs.newBooksPushEnabled}
+                        onChange={(e) => {
+                          void onUpdateNotificationPrefs({
+                            newBooksPushEnabled: e.target.checked,
+                          });
+                        }}
+                        className="w-4 h-4 accent-tj-primary cursor-pointer"
+                      />
+                    </label>
+
+                    {onSendTestPush && (
+                      <div className="pt-1 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          disabled={isSendingTestPush}
+                          onClick={async () => {
+                            setIsSendingTestPush(true);
+                            setTestPushResult(null);
+                            const res = await onSendTestPush();
+                            setTestPushResult(res);
+                            setIsSendingTestPush(false);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-tj-bg-card hover:bg-tj-primary-light border border-tj-border-main text-[11px] font-semibold text-tj-text-main cursor-pointer disabled:opacity-50"
+                        >
+                          <Send className="w-3 h-3 text-tj-primary" />
+                          <span>
+                            {isSendingTestPush
+                              ? 'Sending...'
+                              : 'Send Test Push'}
+                          </span>
+                        </button>
+                        {testPushResult && (
+                          <span
+                            className={`text-[10px] font-medium ${
+                              testPushResult.success
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {testPushResult.message}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* OpenRouter Key */}
           <div className="space-y-2">

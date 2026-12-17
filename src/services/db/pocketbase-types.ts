@@ -432,6 +432,7 @@ export type StoriesRecord<
   isPublic?: boolean;
   language?: string;
   model?: string;
+  notifiedAt?: string;
   outline?: string;
   promptNotes?: string;
   ratings?: null | Tratings;
@@ -530,6 +531,7 @@ export type UsersRecord<
   lessonsViewed?: number;
   lookupLimitData?: string;
   name?: string;
+  notificationPrefs?: null | unknown;
   password: string;
   personalWordBank?: null | TpersonalWordBank;
   photoUrl?: string;

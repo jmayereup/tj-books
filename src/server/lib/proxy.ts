@@ -40,6 +40,17 @@ export const translationLimiter = rateLimit({
   message: { error: 'Translation limit reached. Please pause for a moment.' },
 });
 
+// Notification API Rate Limiter (subscribe / unsubscribe / test push)
+export const notificationLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many notification requests. Please wait a few minutes.',
+  },
+});
+
 // ---------------------------------------------------------------------------
 // Generation Proxy Handler
 // Forward generation requests from tj-books to tj-gen microservice

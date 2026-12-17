@@ -340,6 +340,19 @@ export interface UserStreakData {
   activityHistory: string[]; // Array of "YYYY-MM-DD" local dates user read/practiced
 }
 
+export interface UserNotificationPreferences {
+  studyLanguages: string[];
+  studyLevels?: string[];
+  inAppNewBooksEnabled: boolean;
+  pushEnabled: boolean;
+  streakReminderEnabled: boolean;
+  newBooksPushEnabled: boolean;
+  reminderHour: number; // 0-23 local time, default 19
+  timezone: string; // IANA timezone, e.g. 'Asia/Bangkok'
+  lastSeenNewBooksAt?: string; // ISO timestamp
+  lastStreakNotifiedDate?: string; // "YYYY-MM-DD" in user's timezone
+}
+
 export interface LookupLimitData {
   count: number;
   date: string;
@@ -383,6 +396,7 @@ export interface UserProfileData {
   generationLimitData: GenerationLimitData | null;
   recentlyRead?: RecentlyReadItem[];
   streak?: UserStreakData | null;
+  notificationPrefs?: UserNotificationPreferences | null;
   translationTargetLanguage?: string | null;
   readerFontSize?: number;
   readerUseSerif?: boolean;

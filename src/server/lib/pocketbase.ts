@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { countWords } from '../../utils/wordCounter';
 import { setStoriesMetadataCache } from './database';
+import { notifyNewBookPublished } from './notifications';
 
-function getPocketBaseUrl(): string {
+export function getPocketBaseUrl(): string {
   const rawUrl =
     process.env.VITE_POCKETBASE_URL ||
     process.env.POCKETBASE_URL ||
@@ -22,7 +23,7 @@ pb.autoCancellation(false);
 let isAdminAuthenticated = false;
 let authPromise: Promise<void> | null = null;
 
-async function ensureAdminAuth() {
+export async function ensureAdminAuth() {
   pb.baseUrl = getPocketBaseUrl();
   if (isAdminAuthenticated && pb.authStore.isValid) return;
   if (authPromise) return authPromise;
@@ -355,6 +356,17 @@ export async function getStoriesMetadata(options: any = {}): Promise<any[]> {
               new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
           ),
         );
+        if (mapped.isCompleted) {
+          notifyNewBookPublished({
+            ...mapped,
+            notifiedAt: record.notifiedAt,
+          }).catch((notifyErr) => {
+            console.warn(
+              `[Server PB] Failed to dispatch new-book notification for ${storyId}:`,
+              notifyErr,
+            );
+          });
+        }
       } else {
         updateStoriesMetadataCache(
           storiesMetadataCache.filter((s) => s.id !== storyId),
@@ -434,12 +446,12 @@ export async function saveGenerationLog(log: any) {
     await ensureAdminAuth();
     const maskedEmail = log.userEmail
       ? (() => {
-        const parts = log.userEmail.split('@');
-        if (parts.length !== 2) return 'anonymous';
-        const [local, domain] = parts;
-        if (local.length <= 2) return `${local[0]}***@${domain}`;
-        return `${local[0]}***${local[local.length - 1]}@${domain}`;
-      })()
+          const parts = log.userEmail.split('@');
+          if (parts.length !== 2) return 'anonymous';
+          const [local, domain] = parts;
+          if (local.length <= 2) return `${local[0]}***@${domain}`;
+          return `${local[0]}***${local[local.length - 1]}@${domain}`;
+        })()
       : 'anonymous';
 
     await pb.collection('generation_logs').create({

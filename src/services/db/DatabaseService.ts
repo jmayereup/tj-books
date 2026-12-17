@@ -14,6 +14,7 @@ import type {
   Story,
   StoryBible,
   StoryHighlight,
+  UserNotificationPreferences,
   UserProfileData,
   UserStreakData,
   VocabularyTerm,
@@ -38,6 +39,7 @@ export interface ProfileUpdatePayload {
   translationTargetLanguage?: string | null;
   readerFontSize?: number;
   readerUseSerif?: boolean;
+  notificationPrefs?: UserNotificationPreferences | null;
 }
 
 // ---------------------------------------------------------------------------

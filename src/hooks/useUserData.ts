@@ -12,7 +12,7 @@ import {
 } from '../services/db';
 import { pb } from '../services/pocketbase';
 import { useUIStore } from '../store/uiStore';
-import type { VocabularyTerm } from '../types';
+import type { UserProfileData, VocabularyTerm } from '../types';
 import { isFreeModel } from '../utils/creditCalculation';
 import { safeRemoveItem, safeSetItem } from '../utils/safeStorage';
 import { calculateNextSRS } from '../utils/srs';
@@ -189,7 +189,7 @@ interface UseUserDataOptions {
     message: string,
     type?: 'info' | 'error' | 'warning',
   ) => void;
-  onProfileLoaded?: (profile: { streak?: any }) => void;
+  onProfileLoaded?: (profile: UserProfileData) => void;
 }
 
 export function useUserData(options: UseUserDataOptions) {

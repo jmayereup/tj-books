@@ -32,6 +32,7 @@ import { useDocumentMetadata } from './hooks/useDocumentMetadata';
 import { useExport } from './hooks/useExport';
 import { useFilters } from './hooks/useFilters';
 import { useLibrary } from './hooks/useLibrary';
+import { useNotifications } from './hooks/useNotifications';
 import { useStoryGeneration } from './hooks/useStoryGeneration';
 import { useStreak } from './hooks/useStreak';
 import { useUrlRouting } from './hooks/useUrlRouting';
@@ -101,6 +102,9 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
   }, []);
 
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<
+    'general' | 'notifications'
+  >('general');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>(
     'signin',
@@ -222,6 +226,10 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     authChecking,
   });
 
+  const syncInitialNotificationPrefsRef = useRef<
+    ((userId: string, prefs: any) => Promise<void>) | null
+  >(null);
+
   // User data — extracted to useUserData hook
   const {
     bookshelf,
@@ -256,6 +264,13 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       syncInitialStreak(currentUser?.uid || '', profile.streak).catch((err) =>
         console.error('Error syncing user streak state:', err),
       );
+      if (syncInitialNotificationPrefsRef.current && currentUser?.uid) {
+        syncInitialNotificationPrefsRef
+          .current(currentUser.uid, profile.notificationPrefs)
+          .catch((err) =>
+            console.error('Error syncing user notification prefs:', err),
+          );
+      }
     },
   });
 
@@ -327,6 +342,52 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     showAlert,
     ssrData,
   });
+
+  // Notifications — extracted to useNotifications hook
+  const {
+    notificationPrefs,
+    newBooksNotifications,
+    unreadCount: unreadNotificationCount,
+    pushSupported,
+    isIosSafariWithoutPwa,
+    pushPermission,
+    vapidAvailable,
+    isSubscribedOnThisDevice,
+    isPushBusy,
+    pushError,
+    syncInitialNotificationPrefs,
+    updateNotificationPrefs,
+    markAllBooksSeen,
+    enablePushNotifications,
+    disablePushNotifications,
+    sendTestPush,
+  } = useNotifications({
+    currentUser,
+    stories,
+    recentlyRead,
+    bookshelf,
+    savedVocab,
+    streakData,
+  });
+
+  useEffect(() => {
+    syncInitialNotificationPrefsRef.current = syncInitialNotificationPrefs;
+  }, [syncInitialNotificationPrefs]);
+
+  const availableLibraryLanguages = useMemo(() => {
+    const langs = new Set<string>();
+    for (const s of stories) {
+      if (s.isPublic !== false && s.language) {
+        langs.add(s.language);
+      }
+    }
+    return Array.from(langs).sort();
+  }, [stories]);
+
+  const handleOpenNotificationSettings = useCallback(() => {
+    setSettingsInitialSection('notifications');
+    setShowSettingsModal(true);
+  }, []);
 
   // Derive metadata for story currently loading into the reader
   const loadingStoryMetadata = useMemo(() => {
@@ -1108,7 +1169,10 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         <AppHeader
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
-          setShowSettingsModal={setShowSettingsModal}
+          setShowSettingsModal={(open) => {
+            if (open) setSettingsInitialSection('general');
+            setShowSettingsModal(open);
+          }}
           authChecking={authChecking}
           isPaid={isPaid}
           handleLogin={() => handleOpenAuth('signin')}
@@ -1117,6 +1181,22 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
           setActiveTab={handleRequestTabChange}
           streakData={streakData}
           pendingFlagCount={pendingFlags.length}
+          notificationPrefs={notificationPrefs}
+          newBooksNotifications={newBooksNotifications}
+          unreadNotificationCount={unreadNotificationCount}
+          pushSupported={pushSupported}
+          vapidAvailable={vapidAvailable}
+          pushPermission={pushPermission}
+          isSubscribedOnThisDevice={isSubscribedOnThisDevice}
+          isPushBusy={isPushBusy}
+          onSelectNotificationStory={(story) => {
+            void handleSelectStory(story);
+          }}
+          onMarkAllNotificationsSeen={() => {
+            void markAllBooksSeen();
+          }}
+          onOpenNotificationSettings={handleOpenNotificationSettings}
+          onEnablePush={enablePushNotifications}
           onOpenStreakDashboard={() => {
             if (dirty) {
               syncChangesToDatabase().catch((err) =>
@@ -1529,9 +1609,26 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       {!isZenMode && <FloatingFooter />}
       <SettingsModal
         isOpen={showSettingsModal}
-        onClose={() => setShowSettingsModal(false)}
+        onClose={() => {
+          setShowSettingsModal(false);
+          setSettingsInitialSection('general');
+        }}
         handleSaveCustomOpenRouterKey={handleSaveCustomOpenRouterKey}
         isPaid={isPaid}
+        initialSection={settingsInitialSection}
+        notificationPrefs={notificationPrefs}
+        availableLibraryLanguages={availableLibraryLanguages}
+        pushSupported={pushSupported}
+        isIosSafariWithoutPwa={isIosSafariWithoutPwa}
+        pushPermission={pushPermission}
+        vapidAvailable={vapidAvailable}
+        isSubscribedOnThisDevice={isSubscribedOnThisDevice}
+        isPushBusy={isPushBusy}
+        pushError={pushError}
+        onUpdateNotificationPrefs={updateNotificationPrefs}
+        onEnablePush={enablePushNotifications}
+        onDisablePush={disablePushNotifications}
+        onSendTestPush={sendTestPush}
       />
       <StreakCelebrationModal
         isOpen={!!celebrationConfig && celebrationConfig.isOpen}

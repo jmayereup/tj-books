@@ -1,8 +1,17 @@
 import express, { Router } from 'express';
 import { getStoriesMetadata, syncUserProfileServer } from '../lib/database';
 import {
+  getVapidPublicKey,
+  isWebPushConfigured,
+  removePushSubscription,
+  sendPushToUser,
+  upsertPushSubscription,
+  verifyPocketBaseUserToken,
+} from '../lib/notifications';
+import {
   generationLimiter,
   metadataLimiter,
+  notificationLimiter,
   proxyToTJGen,
   translationLimiter,
 } from '../lib/proxy';
@@ -59,6 +68,7 @@ apiRouter.post('/api/users/sync', async (req, res) => {
       translationTargetLanguage,
       readerFontSize,
       readerUseSerif,
+      notificationPrefs,
     } = req.body;
     if (!userId) {
       return res.status(400).json({ error: 'Missing userId.' });
@@ -73,6 +83,8 @@ apiRouter.post('/api/users/sync', async (req, res) => {
       updates.translationTargetLanguage = translationTargetLanguage;
     if (readerFontSize !== undefined) updates.readerFontSize = readerFontSize;
     if (readerUseSerif !== undefined) updates.readerUseSerif = readerUseSerif;
+    if (notificationPrefs !== undefined)
+      updates.notificationPrefs = notificationPrefs;
 
     await syncUserProfileServer(userId, updates);
     return res.status(200).json({ success: true });
@@ -83,3 +95,102 @@ apiRouter.post('/api/users/sync', async (req, res) => {
     });
   }
 });
+
+// Web Push notification routes
+apiRouter.get('/api/notifications/vapid-public-key', (_req, res) => {
+  return res.status(200).json({
+    enabled: isWebPushConfigured(),
+    publicKey: getVapidPublicKey(),
+  });
+});
+
+apiRouter.post(
+  '/api/notifications/subscribe',
+  notificationLimiter,
+  async (req, res) => {
+    try {
+      const user = await verifyPocketBaseUserToken(req.headers.authorization);
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      const { subscription } = req.body || {};
+      if (
+        !subscription ||
+        typeof subscription.endpoint !== 'string' ||
+        !subscription.endpoint ||
+        typeof subscription.keys?.p256dh !== 'string' ||
+        !subscription.keys.p256dh ||
+        typeof subscription.keys?.auth !== 'string' ||
+        !subscription.keys.auth
+      ) {
+        return res.status(400).json({ error: 'Invalid push subscription.' });
+      }
+
+      await upsertPushSubscription(
+        user.id,
+        subscription,
+        req.headers['user-agent'] as string | undefined,
+      );
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error('[Server API] /api/notifications/subscribe error:', err);
+      return res.status(500).json({
+        error: err.message || 'Failed to save push subscription',
+      });
+    }
+  },
+);
+
+apiRouter.post(
+  '/api/notifications/unsubscribe',
+  notificationLimiter,
+  async (req, res) => {
+    try {
+      const user = await verifyPocketBaseUserToken(req.headers.authorization);
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      const { endpoint } = req.body || {};
+      if (!endpoint || typeof endpoint !== 'string') {
+        return res.status(400).json({ error: 'Missing endpoint.' });
+      }
+      await removePushSubscription(user.id, endpoint);
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error('[Server API] /api/notifications/unsubscribe error:', err);
+      return res.status(500).json({
+        error: err.message || 'Failed to remove push subscription',
+      });
+    }
+  },
+);
+
+apiRouter.post(
+  '/api/notifications/test',
+  notificationLimiter,
+  async (req, res) => {
+    try {
+      const user = await verifyPocketBaseUserToken(req.headers.authorization);
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      if (!isWebPushConfigured()) {
+        return res
+          .status(503)
+          .json({ error: 'Web Push is not configured on this server.' });
+      }
+      const result = await sendPushToUser(user.id, {
+        title: 'Easy eBooks Notifications Active',
+        body: 'You are all set for daily streak reminders and new book alerts!',
+        url: '/',
+        tag: 'tj-books-test',
+      });
+      return res.status(200).json({ success: true, ...result });
+    } catch (err: any) {
+      console.error('[Server API] /api/notifications/test error:', err);
+      return res.status(500).json({
+        error: err.message || 'Failed to send test notification',
+      });
+    }
+  },
+);

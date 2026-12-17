@@ -20,7 +20,12 @@ import { updateUsername } from '../../services/auth';
 import { getLocalTodayStr } from '../../services/db';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
-import type { Story, UserStreakData } from '../../types';
+import type {
+  Story,
+  UserNotificationPreferences,
+  UserStreakData,
+} from '../../types';
+import NotificationBell from './NotificationBell';
 
 interface AppHeaderProps {
   darkMode: boolean;
@@ -37,6 +42,18 @@ interface AppHeaderProps {
   streakData: UserStreakData | null;
   onOpenStreakDashboard: () => void;
   pendingFlagCount?: number;
+  notificationPrefs: UserNotificationPreferences | null;
+  newBooksNotifications: Story[];
+  unreadNotificationCount: number;
+  pushSupported: boolean;
+  vapidAvailable: boolean;
+  pushPermission: NotificationPermission | 'unsupported';
+  isSubscribedOnThisDevice: boolean;
+  isPushBusy: boolean;
+  onSelectNotificationStory: (story: Story) => void;
+  onMarkAllNotificationsSeen: () => void;
+  onOpenNotificationSettings: () => void;
+  onEnablePush: () => Promise<boolean>;
 }
 
 export default function AppHeader({
@@ -52,6 +69,18 @@ export default function AppHeader({
   streakData,
   onOpenStreakDashboard,
   pendingFlagCount = 0,
+  notificationPrefs,
+  newBooksNotifications,
+  unreadNotificationCount,
+  pushSupported,
+  vapidAvailable,
+  pushPermission,
+  isSubscribedOnThisDevice,
+  isPushBusy,
+  onSelectNotificationStory,
+  onMarkAllNotificationsSeen,
+  onOpenNotificationSettings,
+  onEnablePush,
 }: AppHeaderProps) {
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
   const currentUser = useAuthStore((state) => state.currentUser);
@@ -221,6 +250,27 @@ export default function AppHeader({
               />
               <span>{streakData?.currentStreak ?? 0}</span>
             </button>
+          )}
+
+          {/* Notification Bell — only rendered when logged in */}
+          {currentUser && (
+            <NotificationBell
+              streakData={streakData}
+              isStreakMetToday={isStreakMetToday}
+              notificationPrefs={notificationPrefs}
+              newBooksNotifications={newBooksNotifications}
+              unreadCount={unreadNotificationCount}
+              pushSupported={pushSupported}
+              vapidAvailable={vapidAvailable}
+              pushPermission={pushPermission}
+              isSubscribedOnThisDevice={isSubscribedOnThisDevice}
+              isPushBusy={isPushBusy}
+              onSelectStory={onSelectNotificationStory}
+              onMarkAllSeen={onMarkAllNotificationsSeen}
+              onOpenStreakDashboard={onOpenStreakDashboard}
+              onOpenNotificationSettings={onOpenNotificationSettings}
+              onEnablePush={onEnablePush}
+            />
           )}
 
           {/* Dark Mode toggle moved inside profile dropdown menu */}

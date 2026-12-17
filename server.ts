@@ -4,6 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { initStoriesMetadataListener } from './src/server/lib/database';
+import { initNotificationSchedulers } from './src/server/lib/notifications';
 import { TJ_GEN_URL } from './src/server/lib/proxy';
 import { createSSRHandler } from './src/server/lib/ssrHandler';
 import { apiRouter } from './src/server/routes/api';
@@ -51,6 +52,8 @@ async function bootstrap() {
 
   // Start the PocketBase real-time listener on server startup
   initStoriesMetadataListener();
+  // Start Web Push schedulers (streak reminders & new book catchup)
+  initNotificationSchedulers();
 
   let vite: any;
   if (process.env.NODE_ENV !== 'production') {
