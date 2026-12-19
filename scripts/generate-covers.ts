@@ -47,9 +47,7 @@ const modelIndex = args.findIndex((arg) => arg.startsWith('--model='));
 const cliModelId =
   modelIndex !== -1 ? args[modelIndex].split('=')[1] : undefined;
 const modelId =
-  cliModelId ||
-  process.env.COVER_IMAGE_MODEL ||
-  'google/gemini-3.1-flash-lite-image';
+  cliModelId || process.env.COVER_IMAGE_MODEL || 'meta/muse-image-2';
 
 // Ensure output directory exists
 if (!fs.existsSync(COVERS_DIR)) {

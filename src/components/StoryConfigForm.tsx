@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import {
   AI_MODELS,
   COVER_IMAGE_MODELS,
+  DEFAULT_COVER_IMAGE_MODEL,
   FREE_MODEL_IDS,
   FRONTIER_LATEST_MODELS,
   isMuseModel,
@@ -125,8 +126,7 @@ export default function StoryConfigForm({
   const [promptNotes, setPromptNotes] = useState('');
   const [selectedCoverModel, setSelectedCoverModel] = useState<string>(() => {
     if (isByokActive || isAdmin) {
-      const preferred =
-        defaultCoverModel || 'google/gemini-3.1-flash-lite-image';
+      const preferred = defaultCoverModel || DEFAULT_COVER_IMAGE_MODEL;
       if (isMuseModel(preferred) && !isAgeVerified) {
         return 'google/gemini-3.1-flash-lite-image';
       }

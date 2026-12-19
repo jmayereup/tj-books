@@ -273,9 +273,13 @@ export const useUIStore = create<UIState>((set, get) => ({
           translationModel,
         );
       }
-      const coverModel =
+      let coverModel =
         localStorage.getItem('custom_default_cover_model') ||
         DEFAULT_COVER_IMAGE_MODEL;
+      if (coverModel === 'meta/muse-image') {
+        coverModel = 'meta/muse-image-2';
+        localStorage.setItem('custom_default_cover_model', coverModel);
+      }
       const sizeVal = localStorage.getItem('reader-font-size');
       let size = sizeVal ? Number.parseInt(sizeVal, 10) : 18;
       if (Number.isNaN(size) || size < 14 || size > 26) {

@@ -121,7 +121,7 @@ export const FREE_MODEL_IDS = new Set<string>([
 export const DEFAULT_CONVERSION_MODEL = '~google/gemini-neon-latest';
 
 /** Default cover image model used for converted library books unless overridden by Admin/BYOK. */
-export const DEFAULT_CONVERSION_COVER_MODEL = 'meta/muse-image';
+export const DEFAULT_CONVERSION_COVER_MODEL = 'meta/muse-image-2';
 
 /** Default glossary model used for converted library books unless overridden by Admin/BYOK. */
 export const DEFAULT_CONVERSION_GLOSSARY_MODEL = '~z-ai/glm-flash-latest';
@@ -301,20 +301,20 @@ export interface CoverModelOption {
 
 export const COVER_IMAGE_MODELS: CoverModelOption[] = [
   {
+    id: 'meta/muse-image-2',
+    name: 'Meta: Muse Image 2',
+    costPerImage: 0.01,
+    requiresAgeVerification: true,
+  },
+  {
     id: 'google/gemini-3.1-flash-lite-image',
     name: 'Gemini 3.1 Flash Lite Image',
     inputCost1M: 0.25,
     outputCost1M: 1.5,
   },
-  {
-    id: 'meta/muse-image',
-    name: 'Meta: Muse Image',
-    costPerImage: 0.01,
-    requiresAgeVerification: true,
-  },
 ];
 
-export const DEFAULT_COVER_IMAGE_MODEL = 'google/gemini-3.1-flash-lite-image';
+export const DEFAULT_COVER_IMAGE_MODEL = 'meta/muse-image-2';
 
 export const formatCoverModelPriceIndicator = (
   model: CoverModelOption,

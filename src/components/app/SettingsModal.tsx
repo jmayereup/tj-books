@@ -1072,7 +1072,7 @@ export default function SettingsModal({
                     <div className="space-y-1 pt-1">
                       <input
                         type="text"
-                        placeholder="e.g. meta/muse-image"
+                        placeholder="e.g. meta/muse-image-2"
                         value={customCoverModelIdInput}
                         onChange={(e) =>
                           setCustomCoverModelIdInput(e.target.value)

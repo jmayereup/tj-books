@@ -18,6 +18,7 @@ import {
   AI_MODELS,
   COVER_IMAGE_MODELS,
   DEFAULT_CONVERSION_COVER_MODEL,
+  DEFAULT_COVER_IMAGE_MODEL,
   FREE_DAILY_CONVERSION_CHAPTER_LIMIT,
   FREE_MODEL_IDS,
   FRONTIER_LATEST_MODELS,
@@ -154,10 +155,10 @@ export default function ChapterSidebar({
     if (isConvertedStory) {
       return DEFAULT_CONVERSION_COVER_MODEL;
     }
-    const fallback = 'google/gemini-3.1-flash-lite-image';
-    if (!defaultCoverModel) return fallback;
-    if (isMuseModel(defaultCoverModel) && !isAgeVerified) return fallback;
-    return defaultCoverModel;
+    const nonMuseFallback = 'google/gemini-3.1-flash-lite-image';
+    const preferred = defaultCoverModel || DEFAULT_COVER_IMAGE_MODEL;
+    if (isMuseModel(preferred) && !isAgeVerified) return nonMuseFallback;
+    return preferred;
   });
   const [showCoverAgeModal, setShowCoverAgeModal] = useState<boolean>(false);
   const [pendingCoverModel, setPendingCoverModel] = useState<string | null>(
