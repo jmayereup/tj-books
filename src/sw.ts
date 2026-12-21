@@ -199,7 +199,7 @@ sw.addEventListener('push', (event: PushEventLike) => {
   const options: NotificationOptionsLike = {
     body: payload.body || '',
     icon: payload.icon || '/tj-logo-192.png',
-    badge: payload.badge || '/tj-logo-maskable-192.png',
+    badge: payload.badge || '/tj-badge-96.png',
     tag: payload.tag,
     data: {
       url: payload.url || '/',

@@ -135,11 +135,11 @@ async function main() {
   ];
 
   const rules = {
-    listRule: 'user = @request.auth.id',
-    viewRule: 'user = @request.auth.id',
-    createRule: 'user = @request.auth.id',
-    updateRule: 'user = @request.auth.id',
-    deleteRule: 'user = @request.auth.id',
+    listRule: 'user = @request.auth.id || @request.auth.isAdmin = true',
+    viewRule: 'user = @request.auth.id || @request.auth.isAdmin = true',
+    createRule: 'user = @request.auth.id || @request.auth.isAdmin = true',
+    updateRule: 'user = @request.auth.id || @request.auth.isAdmin = true',
+    deleteRule: 'user = @request.auth.id || @request.auth.isAdmin = true',
   };
 
   if (!existingPushCol) {

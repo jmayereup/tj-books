@@ -171,7 +171,7 @@ export async function sendPushToUser(
     url: payload.url || '/',
     tag: payload.tag,
     icon: payload.icon || '/tj-logo-192.png',
-    badge: payload.badge || '/tj-logo-maskable-192.png',
+    badge: payload.badge || '/tj-badge-96.png',
   });
 
   let sent = 0;
