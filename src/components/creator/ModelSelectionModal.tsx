@@ -3,11 +3,13 @@ import { motion } from 'motion/react';
 import {
   AI_MODELS,
   FREE_MODEL_IDS,
+  FRONTIER_LATEST_MODELS,
   isMuseModel,
   MODEL_PRICES_LAST_UPDATED,
 } from '../../constants/models';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
+import { getModelThinkingSupport } from '../../utils/modelUtils';
 
 interface ModelSelectionModalProps {
   isOpen: boolean;
@@ -88,14 +90,19 @@ const MODEL_DETAILS: Record<
       'Fast, cost-efficient multimodal reasoning model from OpenAI. Highly responsive chapter pacing and clean pedagogical explanations.',
     languages: 'All supported languages',
   },
-  '~google/gemini-hydrogen-latest': {
+  '~google/gemini-flash-latest': {
     verdict:
-      'Fast, versatile multimodal reasoning model always redirecting to the latest Google Gemini Hydrogen release. Great balance of speed, clarity, and narrative flow.',
+      'Fast, versatile multimodal reasoning model always redirecting to the latest Google Gemini Flash release. Great balance of speed, clarity, and narrative flow.',
     languages: 'All supported languages',
   },
   '~google/gemini-neon-latest': {
     verdict:
       'High-intelligence frontier reasoning model always redirecting to the latest Google Gemini Neon release. Rich narrative depth, strong coherence, and nuanced prose.',
+    languages: 'All supported languages',
+  },
+  '~google/gemini-pro-latest': {
+    verdict:
+      'Flagship frontier reasoning model always redirecting to the latest Google Gemini Pro release. Exceptional narrative depth, complex plot coherence, and nuanced literary prose.',
     languages: 'All supported languages',
   },
 };
@@ -116,8 +123,22 @@ export default function ModelSelectionModal({
   const isFreeModelLocal = (id: string) =>
     FREE_MODEL_IDS.has(id) || id.endsWith(':free');
 
-  const modelsToDisplay = (
-    isFreeTier ? AI_MODELS.filter((m) => isFreeModelLocal(m.id)) : AI_MODELS
+  const modelsToDisplay: Array<{
+    id: string;
+    name: string;
+    category: 'pro' | 'flash' | 'thinking';
+    inputCost1M: number;
+    outputCost1M: number;
+    maxOutputTokens?: number;
+    requiresAgeVerification?: boolean;
+    bestFor?: string;
+  }> = (
+    isFreeTier
+      ? AI_MODELS.filter((m) => isFreeModelLocal(m.id))
+      : FRONTIER_LATEST_MODELS.map((fm) => {
+          const aiMatch = AI_MODELS.find((m) => m.id === fm.id);
+          return aiMatch ? { ...fm, ...aiMatch } : fm;
+        })
   )
     .slice()
     .sort((a, b) =>
@@ -253,8 +274,7 @@ export default function ModelSelectionModal({
                       </span>
                     </div>
 
-                    {(model.supportsThinkingLevel ||
-                      model.supportsThinkingBudget) && (
+                    {getModelThinkingSupport(model.id).supportsThinking && (
                       <div className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
                         <Brain className="w-3.5 h-3.5" />
                         <span>Supports Reasoning</span>

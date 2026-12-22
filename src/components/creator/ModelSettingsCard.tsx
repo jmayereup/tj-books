@@ -88,7 +88,7 @@ export default function ModelSettingsCard({
           onChange={(e) => onModelSelectChange(e.target.value)}
           className="w-full p-2.5 rounded-xl border border-tj-border-main bg-tj-bg-card text-tj-text-main text-sm focus:border-tj-primary focus:outline-none disabled:opacity-80 disabled:cursor-not-allowed disabled:bg-tj-bg-recessed cursor-pointer"
         >
-          {isByokActive ? (
+          {isByokActive || isAdmin ? (
             <>
               {!FRONTIER_LATEST_MODELS.some((m) => m.id === selectedModel) && (
                 <option value={selectedModel}>

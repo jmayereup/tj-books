@@ -186,8 +186,8 @@ export const FRONTIER_LATEST_MODELS: FrontierModelOption[] = [
     outputCost1M: 8.0,
   },
   {
-    id: '~google/gemini-hydrogen-latest',
-    name: 'Google: Gemini Hydrogen Latest',
+    id: '~google/gemini-flash-latest',
+    name: 'Google: Gemini Flash Latest',
     category: 'flash',
     inputCost1M: 1.5,
     outputCost1M: 7.5,
@@ -198,6 +198,13 @@ export const FRONTIER_LATEST_MODELS: FrontierModelOption[] = [
     category: 'pro',
     inputCost1M: 3.0,
     outputCost1M: 15.0,
+  },
+  {
+    id: '~google/gemini-pro-latest',
+    name: 'Google: Gemini Pro Latest',
+    category: 'pro',
+    inputCost1M: 4.0,
+    outputCost1M: 20.0,
   },
   {
     id: 'meta/muse-spark-1.3',

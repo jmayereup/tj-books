@@ -197,16 +197,14 @@ export const useUIStore = create<UIState>((set, get) => ({
         localStorage.setItem('custom_default_story_model', storyModel);
       } else if (
         storyModel === 'google/gemini-3.6-flash' ||
-        storyModel === '~google/gemini-flash-latest' ||
-        storyModel === 'google/gemini-flash-latest'
+        storyModel === 'google/gemini-flash-latest' ||
+        storyModel === '~google/gemini-hydrogen-latest' ||
+        storyModel === 'google/gemini-hydrogen-latest'
       ) {
-        storyModel = '~google/gemini-hydrogen-latest';
+        storyModel = '~google/gemini-flash-latest';
         localStorage.setItem('custom_default_story_model', storyModel);
-      } else if (
-        storyModel === '~google/gemini-pro-latest' ||
-        storyModel === 'google/gemini-pro-latest'
-      ) {
-        storyModel = '~google/gemini-neon-latest';
+      } else if (storyModel === 'google/gemini-pro-latest') {
+        storyModel = '~google/gemini-pro-latest';
         localStorage.setItem('custom_default_story_model', storyModel);
       } else if (storyModel === 'openai/gpt-chat-latest') {
         storyModel = '~openai/gpt-sol-latest';
@@ -223,16 +221,14 @@ export const useUIStore = create<UIState>((set, get) => ({
         '~z-ai/glm-flash-latest';
       if (
         glossaryModel === 'google/gemini-3.6-flash' ||
-        glossaryModel === '~google/gemini-flash-latest' ||
-        glossaryModel === 'google/gemini-flash-latest'
+        glossaryModel === 'google/gemini-flash-latest' ||
+        glossaryModel === '~google/gemini-hydrogen-latest' ||
+        glossaryModel === 'google/gemini-hydrogen-latest'
       ) {
-        glossaryModel = '~google/gemini-hydrogen-latest';
+        glossaryModel = '~google/gemini-flash-latest';
         localStorage.setItem('custom_default_glossary_model', glossaryModel);
-      } else if (
-        glossaryModel === '~google/gemini-pro-latest' ||
-        glossaryModel === 'google/gemini-pro-latest'
-      ) {
-        glossaryModel = '~google/gemini-neon-latest';
+      } else if (glossaryModel === 'google/gemini-pro-latest') {
+        glossaryModel = '~google/gemini-pro-latest';
         localStorage.setItem('custom_default_glossary_model', glossaryModel);
       } else if (
         glossaryModel === 'z-ai/glm-5.3-flash' ||
@@ -246,19 +242,17 @@ export const useUIStore = create<UIState>((set, get) => ({
         '~z-ai/glm-flash-latest';
       if (
         translationModel === 'google/gemini-3.6-flash' ||
-        translationModel === '~google/gemini-flash-latest' ||
-        translationModel === 'google/gemini-flash-latest'
+        translationModel === 'google/gemini-flash-latest' ||
+        translationModel === '~google/gemini-hydrogen-latest' ||
+        translationModel === 'google/gemini-hydrogen-latest'
       ) {
-        translationModel = '~google/gemini-hydrogen-latest';
+        translationModel = '~google/gemini-flash-latest';
         localStorage.setItem(
           'custom_default_translation_model',
           translationModel,
         );
-      } else if (
-        translationModel === '~google/gemini-pro-latest' ||
-        translationModel === 'google/gemini-pro-latest'
-      ) {
-        translationModel = '~google/gemini-neon-latest';
+      } else if (translationModel === 'google/gemini-pro-latest') {
+        translationModel = '~google/gemini-pro-latest';
         localStorage.setItem(
           'custom_default_translation_model',
           translationModel,

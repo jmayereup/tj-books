@@ -54,6 +54,7 @@ export default function ConsistencyCheckModal({
   initialPrompt = '',
 }: ConsistencyCheckModalProps) {
   const { currentUser } = useAuthStore();
+  const isAdmin = currentUser?.isAdmin === true;
   const defaultStoryModel = useUIStore((state) => state.defaultStoryModel);
 
   const [customIssuePrompt, setCustomIssuePrompt] = useState(initialPrompt);
@@ -464,7 +465,7 @@ export default function ConsistencyCheckModal({
                     }}
                     className="w-full text-xs p-2 rounded-lg border border-tj-border-main bg-tj-bg-card text-tj-text-main focus:outline-none cursor-pointer"
                   >
-                    {customOpenRouterKey ? (
+                    {customOpenRouterKey || isAdmin ? (
                       <>
                         {/* Curated BYOK Frontier & Latest models */}
                         {!isCustomModelMode &&
@@ -504,14 +505,14 @@ export default function ConsistencyCheckModal({
                         <option value="~z-ai/glm-flash-latest">
                           GLM Flash Latest
                         </option>
-                        <option value="~google/gemini-hydrogen-latest">
-                          Gemini Hydrogen Latest
+                        <option value="~google/gemini-flash-latest">
+                          Gemini Flash Latest
                         </option>
                         {story.model &&
                           story.model !== '~deepseek/deepseek-flash-latest' &&
                           story.model !== '~z-ai/glm-flash-latest' &&
                           story.model !== 'z-ai/glm-5.3-flash' &&
-                          story.model !== '~google/gemini-hydrogen-latest' && (
+                          story.model !== '~google/gemini-flash-latest' && (
                             <option value={story.model}>
                               {story.model} (Story Model)
                             </option>
