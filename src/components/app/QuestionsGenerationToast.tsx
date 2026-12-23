@@ -1,7 +1,6 @@
 import { AlertCircle, RotateCcw, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { AI_MODELS, FRONTIER_LATEST_MODELS } from '../../constants/models';
 import { useUIStore } from '../../store/uiStore';
 
 interface QuestionsGenerationToastProps {
@@ -15,8 +14,8 @@ interface QuestionsGenerationToastProps {
 }
 
 const FALLBACK_MODELS = [
-  { id: '~z-ai/glm-flash-latest', name: 'Z.AI: GLM Flash Latest' },
   { id: '~deepseek/deepseek-flash-latest', name: 'DeepSeek Flash Latest' },
+  { id: '~z-ai/glm-flash-latest', name: 'Z.AI: GLM Flash Latest' },
 ];
 
 export default function QuestionsGenerationToast({
@@ -28,21 +27,18 @@ export default function QuestionsGenerationToast({
   onRetry,
   onDismiss,
 }: QuestionsGenerationToastProps) {
-  const { customOpenRouterKey, defaultGlossaryModel } = useUIStore();
+  const { defaultGlossaryModel } = useUIStore();
   const [selectedModel, setSelectedModel] = useState(
-    defaultGlossaryModel || '~z-ai/glm-flash-latest',
+    '~deepseek/deepseek-flash-latest',
   );
 
   useEffect(() => {
-    if (customOpenRouterKey && defaultGlossaryModel) {
+    if (questionsError) {
+      setSelectedModel('~deepseek/deepseek-flash-latest');
+    } else if (defaultGlossaryModel) {
       setSelectedModel(defaultGlossaryModel);
     }
-  }, [customOpenRouterKey, defaultGlossaryModel]);
-
-  const byokModelName =
-    FRONTIER_LATEST_MODELS.find((m) => m.id === selectedModel)?.name ||
-    AI_MODELS.find((m) => m.id === selectedModel)?.name ||
-    selectedModel;
+  }, [questionsError, defaultGlossaryModel]);
 
   return (
     <AnimatePresence>
@@ -90,26 +86,15 @@ export default function QuestionsGenerationToast({
                 <select
                   id="questions-fallback-model-select"
                   value={selectedModel}
-                  disabled={!!customOpenRouterKey}
                   onChange={(e) => setSelectedModel(e.target.value)}
-                  className="w-full text-xs p-2.5 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main focus:border-tj-primary focus:outline-none cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
+                  className="w-full text-xs p-2.5 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main focus:border-tj-primary focus:outline-none cursor-pointer"
                 >
-                  {customOpenRouterKey && (
-                    <option value={selectedModel}>
-                      {byokModelName} (BYOK Default Model)
-                    </option>
-                  )}
                   {FALLBACK_MODELS.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name}
                     </option>
                   ))}
                 </select>
-                {customOpenRouterKey && (
-                  <p className="text-[10px] text-tj-text-muted">
-                    Locked to custom default model set in Settings.
-                  </p>
-                )}
               </div>
 
               <div className="flex items-center gap-2">

@@ -215,6 +215,9 @@ export const useUIStore = create<UIState>((set, get) => ({
       } else if (storyModel === 'google/gemini-2.5-flash-lite') {
         storyModel = '~z-ai/glm-flash-latest';
         localStorage.setItem('custom_default_story_model', storyModel);
+      } else if (storyModel === 'meta/muse-spark-1.3-contributor') {
+        storyModel = '~deepseek/deepseek-flash-latest';
+        localStorage.setItem('custom_default_story_model', storyModel);
       }
       let glossaryModel =
         localStorage.getItem('custom_default_glossary_model') ||
@@ -235,6 +238,9 @@ export const useUIStore = create<UIState>((set, get) => ({
         glossaryModel === 'google/gemini-2.5-flash-lite'
       ) {
         glossaryModel = '~z-ai/glm-flash-latest';
+        localStorage.setItem('custom_default_glossary_model', glossaryModel);
+      } else if (glossaryModel === 'meta/muse-spark-1.3-contributor') {
+        glossaryModel = '~deepseek/deepseek-flash-latest';
         localStorage.setItem('custom_default_glossary_model', glossaryModel);
       }
       let translationModel =
@@ -262,6 +268,12 @@ export const useUIStore = create<UIState>((set, get) => ({
         translationModel === 'google/gemini-2.5-flash-lite'
       ) {
         translationModel = '~z-ai/glm-flash-latest';
+        localStorage.setItem(
+          'custom_default_translation_model',
+          translationModel,
+        );
+      } else if (translationModel === 'meta/muse-spark-1.3-contributor') {
+        translationModel = '~deepseek/deepseek-flash-latest';
         localStorage.setItem(
           'custom_default_translation_model',
           translationModel,

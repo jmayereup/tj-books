@@ -143,7 +143,7 @@ export default function ChapterEditForm({
       const activeModel =
         modelId ||
         useUIStore.getState().defaultGlossaryModel ||
-        '~z-ai/glm-flash-latest';
+        '~deepseek/deepseek-flash-latest';
 
       const response = await fetch('/api/stories/generate-questions', {
         method: 'POST',

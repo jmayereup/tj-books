@@ -1987,7 +1987,7 @@ export const useStoryGeneration = (
       const targetModel =
         modelId ||
         useUIStore.getState().defaultGlossaryModel ||
-        '~z-ai/glm-flash-latest';
+        '~deepseek/deepseek-flash-latest';
       const isConvertedStory = Boolean(story.sourceStoryId);
       const canOverride = canOverrideConversionDefaults(
         currentUser?.isAdmin === true,
@@ -2253,7 +2253,7 @@ export const useStoryGeneration = (
       const targetModel =
         modelId ||
         useUIStore.getState().defaultGlossaryModel ||
-        '~z-ai/glm-flash-latest';
+        '~deepseek/deepseek-flash-latest';
       const isBilingualLevel =
         story.cefrLevel === 'Pre-A1' || story.cefrLevel === 'A1';
       const targetTransLang = isBilingualLevel

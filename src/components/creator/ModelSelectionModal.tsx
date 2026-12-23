@@ -35,11 +35,6 @@ const MODEL_DETAILS: Record<
       'Free high-speed multimodal reasoning model from Z.ai. Delivers efficient generation, factual clarity, structured explanations, and responsive chapter creation.',
     languages: 'Non-Fiction (all supported languages)',
   },
-  'meta/muse-spark-1.3-contributor': {
-    verdict:
-      'Free tier high-speed multimodal reasoning model from Meta. Delivers structured long-horizon narrative tracking and creative chapter creation. (Note: Meta may retain prompts and completions on contributor endpoints to improve models).',
-    languages: 'Fiction & narrative storytelling',
-  },
   'meta/muse-spark-1.3': {
     verdict:
       'Meta flagship frontier reasoning model for BYOK users. Superior long-horizon coherence, complex narrative pacing, expressive character voice, and creative fiction.',

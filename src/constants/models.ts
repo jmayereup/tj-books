@@ -85,19 +85,6 @@ export const AI_MODELS: AIModelOption[] = [
     requiresAgeVerification: true,
   },
   {
-    id: 'meta/muse-spark-1.3-contributor',
-    name: 'Muse Spark 1.3 (Contributor)',
-    inputCost1M: 0.1,
-    outputCost1M: 0.2,
-    category: 'flash',
-    supportsThinkingLevel: true,
-    supportsThinkingBudget: false,
-    supportsTemperature: true,
-    maxOutputTokens: 16384,
-    requiresAgeVerification: true,
-    bestFor: 'Best for Fiction',
-  },
-  {
     id: 'xiaomi/mimo-v2.6-pro',
     name: 'Xiaomi: MiMo-V2.6-Pro',
     inputCost1M: 0.435,
@@ -114,7 +101,6 @@ export const AI_MODELS: AIModelOption[] = [
 export const FREE_MODEL_IDS = new Set<string>([
   '~z-ai/glm-flash-latest',
   'z-ai/glm-5.3-flash',
-  'meta/muse-spark-1.3-contributor',
 ]);
 
 /** Default model used for converting existing library books across all tiers. */
@@ -212,14 +198,6 @@ export const FRONTIER_LATEST_MODELS: FrontierModelOption[] = [
     category: 'pro',
     inputCost1M: 1.25,
     outputCost1M: 4.25,
-    requiresAgeVerification: true,
-  },
-  {
-    id: 'meta/muse-spark-1.3-contributor',
-    name: 'Meta: Muse Spark 1.3 (Contributor)',
-    category: 'flash',
-    inputCost1M: 0.1,
-    outputCost1M: 0.2,
     requiresAgeVerification: true,
   },
   {
