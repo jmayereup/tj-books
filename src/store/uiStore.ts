@@ -21,6 +21,8 @@ interface UIState {
   readerTextAlignment: 'left' | 'center' | 'right' | 'justify';
   readerColumnWidth: 'narrow' | 'medium' | 'wide' | 'full';
   readerLineSpacing: ReaderLineSpacing;
+  compareSyncScroll: boolean;
+  compareMobileLayout: 'tabs' | 'stacked';
   guestCompletedStoryIds: string[];
   isAgeVerified: boolean;
   setIsOnline: (isOnline: boolean) => void;
@@ -39,6 +41,8 @@ interface UIState {
     columnWidth: 'narrow' | 'medium' | 'wide' | 'full',
   ) => void;
   setReaderLineSpacing: (spacing: ReaderLineSpacing) => void;
+  setCompareSyncScroll: (sync: boolean) => void;
+  setCompareMobileLayout: (layout: 'tabs' | 'stacked') => void;
   setGuestCompletedStoryIds: (ids: string[]) => void;
   addGuestCompletedStoryId: (id: string) => void;
   removeGuestCompletedStoryId: (id: string) => void;
@@ -62,6 +66,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   readerTextAlignment: 'justify',
   readerColumnWidth: 'medium',
   readerLineSpacing: 'normal',
+  compareSyncScroll: true,
+  compareMobileLayout: 'tabs',
   guestCompletedStoryIds: [],
   isAgeVerified: false,
   setIsOnline: (isOnline) => set({ isOnline }),
@@ -141,6 +147,16 @@ export const useUIStore = create<UIState>((set, get) => ({
         : 'normal';
     safeSetItem('reader-line-spacing', validatedSpacing);
     set({ readerLineSpacing: validatedSpacing });
+  },
+  setCompareSyncScroll: (sync) => {
+    safeSetItem('reader-compare-sync-scroll', sync ? 'true' : 'false');
+    set({ compareSyncScroll: sync });
+  },
+  setCompareMobileLayout: (layout) => {
+    const validated: 'tabs' | 'stacked' =
+      layout === 'stacked' ? 'stacked' : 'tabs';
+    safeSetItem('reader-compare-mobile-layout', validated);
+    set({ compareMobileLayout: validated });
   },
   setGuestCompletedStoryIds: (ids) => {
     set({ guestCompletedStoryIds: ids });
@@ -317,6 +333,16 @@ export const useUIStore = create<UIState>((set, get) => ({
         spacingVal === 'loose'
           ? spacingVal
           : 'normal';
+      const compareSyncScrollVal = localStorage.getItem(
+        'reader-compare-sync-scroll',
+      );
+      const compareSyncScroll =
+        compareSyncScrollVal !== null ? compareSyncScrollVal === 'true' : true;
+      const compareMobileLayoutVal = localStorage.getItem(
+        'reader-compare-mobile-layout',
+      );
+      const compareMobileLayout: 'tabs' | 'stacked' =
+        compareMobileLayoutVal === 'stacked' ? 'stacked' : 'tabs';
       const ageVerified = localStorage.getItem('tj_age_verified') === 'true';
       set({
         customOpenRouterKey: key,
@@ -330,6 +356,8 @@ export const useUIStore = create<UIState>((set, get) => ({
         readerTextAlignment: align,
         readerColumnWidth: width,
         readerLineSpacing: spacing,
+        compareSyncScroll,
+        compareMobileLayout,
         isAgeVerified: ageVerified,
       });
 

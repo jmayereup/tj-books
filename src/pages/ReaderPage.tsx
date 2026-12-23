@@ -1,5 +1,6 @@
 import {
   BookMarked,
+  Columns2,
   Globe,
   Languages,
   Lock,
@@ -7,20 +8,26 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import ExportPanel from '../components/app/ExportPanel';
 import ReaderPanel from '../components/ReaderPanel';
+import CompareBookPickerModal from '../components/reader/CompareBookPickerModal';
 import GeminiEmbedReader from '../components/reader/GeminiEmbedReader';
 import NonFictionDisclaimer from '../components/reader/NonFictionDisclaimer';
 import ReadingSyncPrompt from '../components/reader/ReadingSyncPrompt';
 import ShareStoryModal from '../components/reader/ShareStoryModal';
+import SideBySideReader from '../components/reader/SideBySideReader';
+import type { OpenCompareOptions } from '../hooks/useCompareStory';
 import type { IUser } from '../services/types';
+import { useUIStore } from '../store/uiStore';
 import {
   type GenerationLimitData,
   getLanguageCodeFromName,
   type Story,
   type VocabularyTerm,
 } from '../types';
+import { getSiblingEditions } from '../utils/editionUtils';
+import { cleanMarkdownTitle } from '../utils/markdown';
 
 interface ReaderPageProps {
   currentUser: IUser | null;
@@ -113,6 +120,21 @@ interface ReaderPageProps {
   onOpenConvertModal?: (story: Story) => void;
   onContinueConversion?: (story: Story) => Promise<void>;
   generationLimitData?: GenerationLimitData;
+  allStories?: Story[];
+  cachedStoryIds?: string[];
+  compareStory?: Story | null;
+  loadingCompareStoryId?: string | null;
+  compareChapterIdx?: number;
+  syncChapters?: boolean;
+  onSetSyncChapters?: (sync: boolean) => void;
+  onOpenCompareStory?: (
+    storyOrId: Story | string,
+    opts?: OpenCompareOptions,
+  ) => Promise<void>;
+  onCloseCompareStory?: () => void;
+  onClosePrimaryKeepCompare?: () => void;
+  onSwapCompareStories?: () => void;
+  onSelectCompareChapter?: (idx: number) => void;
 }
 
 export default function ReaderPage({
@@ -178,8 +200,27 @@ export default function ReaderPage({
   onOpenConvertModal,
   onContinueConversion,
   generationLimitData,
+  allStories = [],
+  cachedStoryIds = [],
+  compareStory = null,
+  loadingCompareStoryId = null,
+  compareChapterIdx = 0,
+  syncChapters = true,
+  onSetSyncChapters,
+  onOpenCompareStory,
+  onCloseCompareStory,
+  onClosePrimaryKeepCompare,
+  onSwapCompareStories,
+  onSelectCompareChapter,
 }: ReaderPageProps) {
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showComparePicker, setShowComparePicker] = useState(false);
+  const isOnline = useUIStore((state) => state.isOnline);
+
+  const siblingEditions = useMemo(
+    () => getSiblingEditions(selectedStory, allStories, currentUser),
+    [selectedStory, allStories, currentUser],
+  );
 
   if (
     selectedStory.sourceType === 'gemini_storybook' ||
@@ -215,6 +256,46 @@ export default function ReaderPage({
       !selectedStory.embedUrl &&
       (selectedStory.chapters?.length ?? 0) > 0,
   );
+
+  const isSideBySideActive = Boolean(
+    (compareStory || loadingCompareStoryId) && onOpenCompareStory,
+  );
+
+  if (isSideBySideActive && onOpenCompareStory) {
+    return (
+      <SideBySideReader
+        primaryStory={selectedStory}
+        primaryChapterIdx={activeChapterIdx}
+        onSelectPrimaryChapter={onSelectChapter}
+        compareStory={compareStory}
+        loadingCompareStoryId={loadingCompareStoryId}
+        compareChapterIdx={compareChapterIdx}
+        onSelectCompareChapter={(idx) => onSelectCompareChapter?.(idx)}
+        syncChapters={syncChapters}
+        onSetSyncChapters={(sync) => onSetSyncChapters?.(sync)}
+        onSwapStories={() => onSwapCompareStories?.()}
+        onOpenCompareStory={(story, opts) => {
+          void onOpenCompareStory(story, opts);
+        }}
+        onCloseCompareStory={() => onCloseCompareStory?.()}
+        onClosePrimaryKeepCompare={() => onClosePrimaryKeepCompare?.()}
+        onExitReader={() => setSelectedStory(null)}
+        allStories={allStories}
+        cachedStoryIds={cachedStoryIds}
+        currentUser={currentUser}
+        isOnline={isOnline}
+        savedVocab={savedVocab}
+        onSaveWord={handleSaveWord}
+        onRemoveWord={onRemoveWord}
+        onOpenAuth={onOpenAuth}
+        onShowAlert={showAlert}
+        onContinueConversion={onContinueConversion}
+        onOpenConvertModal={onOpenConvertModal}
+        isZenMode={isZenMode}
+        setIsZenMode={setIsZenMode}
+      />
+    );
+  }
 
   return (
     <article className="space-y-6">
@@ -286,7 +367,7 @@ export default function ReaderPage({
                   lang={getLanguageCodeFromName(selectedStory.language)}
                   className="text-2xl font-serif font-black text-slate-900 dark:text-white leading-tight"
                 >
-                  {selectedStory.title}
+                  {cleanMarkdownTitle(selectedStory.title)}
                 </h1>
 
                 {/* Save to Bookshelf button */}
@@ -342,6 +423,24 @@ export default function ReaderPage({
                   </AnimatePresence>
                 </button>
 
+                {/* Open Side-by-Side button */}
+                {onOpenCompareStory && (
+                  <button
+                    type="button"
+                    onClick={() => setShowComparePicker(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border bg-tj-bg-card hover:bg-tj-bg-recessed border-tj-border-main text-tj-text-muted hover:text-tj-text-main text-xs font-semibold transition-all cursor-pointer shrink-0"
+                    title="Open another book or version side by side"
+                  >
+                    <Columns2 className="w-4 h-4" />
+                    <span className="hidden sm:inline">Side-by-Side</span>
+                    {siblingEditions.length > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-tj-bg-recessed text-[10px] font-mono font-bold text-tj-text-main">
+                        {siblingEditions.length}
+                      </span>
+                    )}
+                  </button>
+                )}
+
                 {/* Save Story Button (if unsaved) */}
                 {selectedStory.isUnsaved && (
                   <button
@@ -364,11 +463,16 @@ export default function ReaderPage({
 
           <div
             className={
-              canConvertStory ? 'grid grid-cols-1 lg:grid-cols-2 gap-3' : 'w-full'
+              canConvertStory
+                ? 'grid grid-cols-1 lg:grid-cols-2 gap-3'
+                : 'w-full'
             }
           >
             {canConvertStory && (
-              <aside aria-label="Convert book language or level" className="w-full">
+              <aside
+                aria-label="Convert book language or level"
+                className="w-full"
+              >
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-50 dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 gap-3 w-full h-full">
                   <div className="flex items-center gap-3">
                     <div className="p-2 bg-tj-primary-light dark:bg-tj-primary-light/10 rounded-xl text-tj-primary dark:text-tj-primary-hover shrink-0">
@@ -379,7 +483,8 @@ export default function ReaderPage({
                         Convert Language or Level
                       </p>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-normal font-medium">
-                        Translate or adapt this book to your language &amp; CEFR level.
+                        Translate or adapt this book to your language &amp; CEFR
+                        level.
                       </p>
                     </div>
                   </div>
@@ -482,14 +587,38 @@ export default function ReaderPage({
         onContinueConversion={onContinueConversion}
         generationLimitData={generationLimitData}
         onExit={() => setSelectedStory(null)}
+        onOpenComparePicker={
+          onOpenCompareStory ? () => setShowComparePicker(true) : undefined
+        }
+        siblingEditionsCount={siblingEditions.length}
       />
+
+      {onOpenCompareStory && (
+        <CompareBookPickerModal
+          isOpen={showComparePicker}
+          onClose={() => setShowComparePicker(false)}
+          currentPrimaryStory={selectedStory}
+          excludeStoryId={selectedStory.id}
+          targetSide="right"
+          allStories={allStories}
+          cachedStoryIds={cachedStoryIds}
+          isOnline={isOnline}
+          currentUser={currentUser}
+          onSelectBook={(book) => {
+            void onOpenCompareStory(book);
+          }}
+          onOpenConvertModal={onOpenConvertModal}
+        />
+      )}
 
       <ShareStoryModal
         isOpen={showShareModal}
         onClose={() => setShowShareModal(false)}
-        storyTitle={selectedStory.title}
+        storyTitle={cleanMarkdownTitle(selectedStory.title)}
         currentChapterNumber={activeChapterIdx + 1}
-        currentChapterTitle={selectedStory.chapters?.[activeChapterIdx]?.title}
+        currentChapterTitle={cleanMarkdownTitle(
+          selectedStory.chapters?.[activeChapterIdx]?.title || '',
+        )}
         onShareBeginning={() => {
           setShowShareModal(false);
           handleShareStoryLink(0);

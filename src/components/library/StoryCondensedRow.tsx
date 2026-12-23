@@ -23,6 +23,7 @@ import {
   type RecentlyReadItem,
   type Story,
 } from '../../types';
+import { cleanMarkdownTitle } from '../../utils/markdown';
 import { getModelDisplayName } from '../../utils/modelUtils';
 import { countWords } from '../../utils/wordCounter';
 
@@ -139,7 +140,7 @@ export default function StoryCondensedRow({
             lang={getLanguageCodeFromName(story.language)}
             className="text-sm font-serif font-bold text-tj-text-main leading-tight truncate group-hover/title:text-tj-primary transition-colors"
           >
-            {story.title}
+            {cleanMarkdownTitle(story.title)}
           </h3>
 
           {/* Language and Level Labels */}

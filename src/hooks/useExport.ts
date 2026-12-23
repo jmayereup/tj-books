@@ -5,6 +5,13 @@ import {
   type Story,
 } from '../types';
 import { getStoryCoverUrl } from '../utils/coverUtils';
+import {
+  cleanMarkdownTitle,
+  parseMarkdownParagraph,
+  renderMarkdownParagraphHtml,
+  renderStyledTextSegmentsHtml,
+  stripMarkdown,
+} from '../utils/markdown';
 import { segmentText } from '../utils/segmenter';
 import { slugify } from '../utils/slugify';
 
@@ -15,14 +22,6 @@ function escapeHtml(unsafe: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
-}
-
-function formatInlineMarkdownToHtml(str: string): string {
-  if (!str) return '';
-  return str
-    .replace(/(\*\*|__)(.*?)\1/g, '<strong>$2</strong>')
-    .replace(/(\*|_)(.*?)\1/g, '<em>$2</em>')
-    .replace(/~~(.*?)~~/g, '<del>$1</del>');
 }
 
 interface UseExportOptions {
@@ -97,7 +96,8 @@ export function useExport(options: UseExportOptions) {
 
     const stripBranding = selectedStory.isPublic === false;
 
-    let textString = `TITLE: ${selectedStory.title}\n`;
+    const cleanTitle = cleanMarkdownTitle(selectedStory.title);
+    let textString = `TITLE: ${cleanTitle}\n`;
     textString += `Language: ${selectedStory.language} | CEFR Level: ${selectedStory.cefrLevel}\n`;
     if (!stripBranding) {
       textString += `Generated on Easy eBooks\n`;
@@ -106,10 +106,11 @@ export function useExport(options: UseExportOptions) {
     textString += `\n`;
 
     (selectedStory.chapters ?? []).forEach((ch) => {
+      const cleanChapterTitle = cleanMarkdownTitle(ch.title);
       textString += `\n=========================================\n`;
-      textString += `CHAPTER ${ch.chapterNumber}: ${ch.title}\n`;
+      textString += `CHAPTER ${ch.chapterNumber}: ${cleanChapterTitle}\n`;
       textString += `=========================================\n\n`;
-      textString += `${ch.content}\n\n`;
+      textString += `${stripMarkdown(ch.content)}\n\n`;
 
       if (hasChapterQuestions(ch.questions) && ch.questions) {
         const tfItems = ch.questions.trueFalse || [];
@@ -162,7 +163,7 @@ export function useExport(options: UseExportOptions) {
         if (!ch.questions) return;
         const tfItems = ch.questions.trueFalse || [];
         const saItems = ch.questions.shortAnswer || [];
-        textString += `Chapter ${ch.chapterNumber}: ${ch.title}\n`;
+        textString += `Chapter ${ch.chapterNumber}: ${cleanMarkdownTitle(ch.title)}\n`;
         tfItems.forEach((q, qIdx) => {
           textString += `  ${qIdx + 1}. ${q.answer ? 'True' : 'False'}${q.explanation ? ` — ${q.explanation}` : ''}\n`;
         });
@@ -211,13 +212,14 @@ export function useExport(options: UseExportOptions) {
       );
 
     const coverUrl = getStoryCoverUrl(selectedStory, { absolute: true });
+    const cleanStoryTitle = cleanMarkdownTitle(selectedStory.title);
 
     let htmlContent = `
       <div style="font-family: 'Georgia', serif; line-height: 1.5; color: #1e293b; max-width: 600px; margin: 0 auto; padding: 20px;">
         <div style="text-align: center; margin-bottom: 20px;">
-          <img src="${coverUrl}" alt="${escapeHtml(selectedStory.title)} Cover" style="max-width: 260px; width: 100%; height: auto; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
+          <img src="${coverUrl}" alt="${escapeHtml(cleanStoryTitle)} Cover" style="max-width: 260px; width: 100%; height: auto; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" />
         </div>
-        <h1 style="font-family: 'Helvetica Neue', Arial, sans-serif; text-align: center; color: #004d2c; margin-bottom: 4px; margin-top: 0px;">${escapeHtml(selectedStory.title)}</h1>
+        <h1 style="font-family: 'Helvetica Neue', Arial, sans-serif; text-align: center; color: #004d2c; margin-bottom: 4px; margin-top: 0px;">${escapeHtml(cleanStoryTitle)}</h1>
         <p style="text-align: center; color: #64748b; font-size: 14px; margin-bottom: 24px; margin-top: 0px; font-style: italic;">
           Target Language: <strong>${escapeHtml(selectedStory.language)}</strong> | CEFR Graded: <strong>${escapeHtml(selectedStory.cefrLevel)}</strong>
         </p>
@@ -227,20 +229,32 @@ export function useExport(options: UseExportOptions) {
     `;
 
     (selectedStory.chapters ?? []).forEach((ch) => {
+      const cleanChapterTitle = cleanMarkdownTitle(ch.title);
       htmlContent += `
         <div style="margin-bottom: 24px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 16px;">
           <h2 style="font-family: 'Helvetica Neue', Arial, sans-serif; color: #1e293b; border-bottom: 2px solid #004d2c; padding-bottom: 4px; margin-top: 10px; margin-bottom: 12px;">
-            Chapter ${ch.chapterNumber}: ${ch.title}
+            Chapter ${ch.chapterNumber}: ${escapeHtml(cleanChapterTitle)}
           </h2>
           <div style="font-size: 16px; text-align: justify; margin-bottom: 16px;">
             ${ch.content
               .split(/\n+/)
               .map((p) => {
                 const trimmed = p.trim();
+                if (!trimmed) return '';
                 if (trimmed.startsWith('Translation:')) {
                   const stripped = trimmed.replace(/^Translation:\s*/i, '');
-                  return `<p style="font-family: Arial, sans-serif; font-size: 16px; color: #64748b; padding-left: 16px; border-left: 2px solid #cbd5e1; text-indent: 0px; margin-top: 4px; margin-bottom: 12px; line-height: 1.6; text-align: left;">${escapeHtml(stripped)}</p>`;
+                  const rendered = renderMarkdownParagraphHtml(
+                    stripped,
+                    escapeHtml,
+                  );
+                  return `<p style="font-family: Arial, sans-serif; font-size: 16px; color: #64748b; padding-left: 16px; border-left: 2px solid #cbd5e1; text-indent: 0px; margin-top: 4px; margin-bottom: 12px; line-height: 1.6; text-align: left;">${rendered.innerHtml}</p>`;
                 }
+
+                const parsed = parseMarkdownParagraph(trimmed);
+                if (parsed.isHorizontalRule) {
+                  return `<hr style="border: none; border-top: 1px solid #cbd5e1; width: 35%; margin: 18px auto;" />`;
+                }
+                if (!parsed.cleanText) return '';
 
                 const glossaryWordsSet = new Set(
                   (ch.vocabulary || []).map((v) => v.word.toLowerCase().trim()),
@@ -249,24 +263,53 @@ export function useExport(options: UseExportOptions) {
                   selectedStory.language,
                 );
                 const segments = segmentText(
-                  trimmed,
+                  parsed.cleanText,
                   languageCode,
                   glossaryWordsSet,
                 );
 
-                const highlightedContent = formatInlineMarkdownToHtml(
-                  segments
-                    .map((seg) => {
-                      const isGlossary = glossaryWordsSet.has(
-                        seg.segment.toLowerCase().trim(),
-                      );
-                      if (isGlossary && seg.isWordLike) {
-                        return `<span style="border-bottom: 1px dotted #718096; text-decoration: underline dotted #718096;">${escapeHtml(seg.segment)}</span>`;
-                      }
-                      return escapeHtml(seg.segment);
-                    })
-                    .join(''),
+                let cursor = 0;
+                const mappedSegments = segments.map((seg) => {
+                  const start = cursor;
+                  const end = cursor + seg.segment.length;
+                  cursor = end;
+                  const isGlossary =
+                    seg.isWordLike &&
+                    glossaryWordsSet.has(seg.segment.toLowerCase().trim());
+                  return {
+                    text: seg.segment,
+                    start,
+                    end,
+                    renderHtml: isGlossary
+                      ? (escaped: string) =>
+                          `<span style="border-bottom: 1px dotted #718096; text-decoration: underline dotted #718096;">${escaped}</span>`
+                      : undefined,
+                  };
+                });
+
+                const highlightedContent = renderStyledTextSegmentsHtml(
+                  mappedSegments,
+                  parsed.ranges,
+                  escapeHtml,
                 );
+
+                if (parsed.blockType === 'heading') {
+                  return `<h3 style="font-family: 'Helvetica Neue', Arial, sans-serif; color: #1e293b; font-size: 18px; margin: 18px 0 8px 0;">${highlightedContent}</h3>`;
+                }
+                if (parsed.blockType === 'blockquote') {
+                  return `<blockquote style="border-left: 3px solid #004d2c; padding-left: 14px; margin: 12px 0; font-style: italic; color: #475569;">${highlightedContent}</blockquote>`;
+                }
+                if (
+                  parsed.blockType === 'unordered_list_item' ||
+                  parsed.blockType === 'ordered_list_item'
+                ) {
+                  const marker =
+                    parsed.blockType === 'ordered_list_item' &&
+                    parsed.listMarker
+                      ? `${escapeHtml(parsed.listMarker)} `
+                      : '• ';
+                  return `<p style="padding-left: 20px; text-indent: 0px; margin-top: 0px; margin-bottom: 6px; line-height: 1.5; text-align: left;">${marker}${highlightedContent}</p>`;
+                }
 
                 return `<p style="text-indent: ${isBilingual ? '0px' : '30px'}; margin-top: 0px; margin-bottom: 6px; line-height: 1.5; text-align: justify;">${highlightedContent}</p>`;
               })
@@ -344,7 +387,7 @@ export function useExport(options: UseExportOptions) {
         if (!ch.questions) return;
         const tfItems = ch.questions.trueFalse || [];
         const saItems = ch.questions.shortAnswer || [];
-        htmlContent += `<h3 style="margin: 12px 0 6px 0; font-size: 14px; color: #1e293b;">Chapter ${ch.chapterNumber}: ${escapeHtml(ch.title)}</h3><ul style="padding-left: 20px; font-size: 13px; color: #334155; line-height: 1.5; margin: 0;">`;
+        htmlContent += `<h3 style="margin: 12px 0 6px 0; font-size: 14px; color: #1e293b;">Chapter ${ch.chapterNumber}: ${escapeHtml(cleanMarkdownTitle(ch.title))}</h3><ul style="padding-left: 20px; font-size: 13px; color: #334155; line-height: 1.5; margin: 0;">`;
         tfItems.forEach((q, qIdx) => {
           htmlContent += `<li style="margin-bottom: 4px;"><strong>${qIdx + 1}. ${q.answer ? 'True' : 'False'}</strong>${q.explanation ? ` — ${escapeHtml(q.explanation)}` : ''}</li>`;
         });
@@ -409,7 +452,7 @@ export function useExport(options: UseExportOptions) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const safeTitle = selectedStory.title
+      const safeTitle = cleanMarkdownTitle(selectedStory.title)
         .replace(/[/\\?%*:|"<>]/g, '_')
         .replace(/\s+/g, ' ')
         .trim();

@@ -1,4 +1,5 @@
-import { segmentText, stripMarkdown } from './segmenter';
+import { parseMarkdownParagraph, stripMarkdown } from './markdown';
+import { segmentText } from './segmenter';
 
 export interface SentenceChunk {
   /** Unique id for keying, e.g. "p0-s0" */
@@ -27,43 +28,7 @@ export interface ChapterSentence extends SentenceChunk {
  * to get the exact clean text and character offsets matching InteractiveParagraph.
  */
 export function getParagraphCleanText(rawParagraphText: string): string {
-  let raw = rawParagraphText || '';
-  if (/^>\s+/.test(raw)) {
-    raw = raw.replace(/^>\s+/, '');
-  } else if (/^#+\s+/.test(raw)) {
-    raw = raw.replace(/^#+\s+/, '');
-  }
-
-  const pattern =
-    /(\*\*\*[\s\S]+?\*\*\*|\*\*[\s\S]+?\*\*|\*[\s\S]+?\*|___[\s\S]+?___|__[\s\S]+?__|_\b[\s\S]+?\b_)/g;
-  let lastIndex = 0;
-  let cleanText = '';
-  const matches = Array.from(raw.matchAll(pattern));
-
-  for (const match of matches) {
-    const matchIndex = match.index ?? 0;
-    cleanText += raw.substring(lastIndex, matchIndex);
-    const matchedStr = match[0];
-    let innerText = '';
-
-    if (matchedStr.startsWith('***') && matchedStr.endsWith('***')) {
-      innerText = matchedStr.slice(3, -3);
-    } else if (matchedStr.startsWith('**') && matchedStr.endsWith('**')) {
-      innerText = matchedStr.slice(2, -2);
-    } else if (matchedStr.startsWith('__') && matchedStr.endsWith('__')) {
-      innerText = matchedStr.slice(2, -2);
-    } else if (matchedStr.startsWith('*') && matchedStr.endsWith('*')) {
-      innerText = matchedStr.slice(1, -1);
-    } else if (matchedStr.startsWith('_') && matchedStr.endsWith('_')) {
-      innerText = matchedStr.slice(1, -1);
-    }
-
-    cleanText += innerText;
-    lastIndex = matchIndex + matchedStr.length;
-  }
-
-  cleanText += raw.substring(lastIndex);
-  return cleanText;
+  return parseMarkdownParagraph(rawParagraphText).cleanText;
 }
 
 /**

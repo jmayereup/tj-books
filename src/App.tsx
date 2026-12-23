@@ -28,6 +28,7 @@ import ConvertBookModal from './components/reader/ConvertBookModal';
 import ReaderSkeleton from './components/reader/ReaderSkeleton';
 import { useActiveStory } from './hooks/useActiveStory';
 import { useAdSense } from './hooks/useAdSense';
+import { useCompareStory } from './hooks/useCompareStory';
 import { useDarkMode } from './hooks/useDarkMode';
 import { useDocumentMetadata } from './hooks/useDocumentMetadata';
 import { useExport } from './hooks/useExport';
@@ -345,6 +346,33 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     cachedStoryIds,
     showAlert,
     ssrData,
+  });
+
+  // Secondary comparison book state — extracted to useCompareStory hook
+  const {
+    compareStory,
+    loadingCompareStoryId,
+    compareChapterIdx,
+    syncChapters,
+    setSyncChapters,
+    openCompareStory,
+    closeCompareStory,
+    closePrimaryKeepCompare,
+    swapStories,
+    handlePrimaryChapterChange,
+    handleCompareChapterChange,
+    handleStoryDeleted: handleCompareStoryDeleted,
+  } = useCompareStory({
+    selectedStory,
+    setSelectedStory,
+    activeChapterIdx,
+    setActiveChapterIdx,
+    stories,
+    isOnline,
+    currentUser,
+    libHandleSelectStory,
+    setCachedStoryIds,
+    showAlert,
   });
 
   // Notifications — extracted to useNotifications hook
@@ -1184,6 +1212,12 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     setFilterCefrLevel,
     sortBy,
     setSortBy,
+    compareStory,
+    loadingCompareStoryId,
+    compareChapterIdx,
+    syncChapters,
+    openCompareStory,
+    closeCompareStory,
   });
 
   return (
@@ -1275,7 +1309,9 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         className={
           isZenMode
             ? 'w-full max-w-full px-0 py-0'
-            : 'max-w-7xl mx-auto px-4 py-8'
+            : compareStory || loadingCompareStoryId
+              ? 'max-w-[1600px] mx-auto px-3 sm:px-4 py-4'
+              : 'max-w-7xl mx-auto px-4 py-8'
         }
       >
         {/* Banner notification when writing is blocked */}
@@ -1372,6 +1408,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                       handleChapterFinished();
                     }
                     setActiveChapterIdx(idx);
+                    handlePrimaryChapterChange(idx);
                     updateRecentlyRead(selectedStory.id, idx);
                   }}
                   handleToggleStoryPrivacy={handleToggleStoryPrivacy}
@@ -1413,9 +1450,10 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   }}
                   handleDeleteChapter={handleDeleteChapter}
                   handleSaveNewChapter={handleSaveNewChapter}
-                  handleDeleteStory={(bypass) =>
-                    handleDeleteStory(selectedStory.id, null, bypass)
-                  }
+                  handleDeleteStory={(bypass) => {
+                    handleCompareStoryDeleted(selectedStory.id);
+                    handleDeleteStory(selectedStory.id, null, bypass);
+                  }}
                   onFlagStory={handleOpenFlagModal}
                   isZenMode={isZenMode}
                   setIsZenMode={setIsZenMode}
@@ -1437,6 +1475,18 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   onOpenConvertModal={handleOpenConvertModal}
                   onContinueConversion={handleContinueConversion}
                   generationLimitData={generationLimitData}
+                  allStories={stories}
+                  cachedStoryIds={cachedStoryIds}
+                  compareStory={compareStory}
+                  loadingCompareStoryId={loadingCompareStoryId}
+                  compareChapterIdx={compareChapterIdx}
+                  syncChapters={syncChapters}
+                  onSetSyncChapters={setSyncChapters}
+                  onOpenCompareStory={openCompareStory}
+                  onCloseCompareStory={closeCompareStory}
+                  onClosePrimaryKeepCompare={closePrimaryKeepCompare}
+                  onSwapCompareStories={swapStories}
+                  onSelectCompareChapter={handleCompareChapterChange}
                 />
               </motion.div>
             ) : isStoryLoading ? (
@@ -1730,6 +1780,16 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         onOpenExistingStory={(story) => {
           setConvertModalStory(null);
           void handleSelectStory(story);
+        }}
+        onOpenSideBySide={(source, existing) => {
+          setConvertModalStory(null);
+          if (selectedStory?.id === source.id) {
+            void openCompareStory(existing);
+          } else {
+            void handleSelectStory(source).then(() => {
+              void openCompareStory(existing);
+            });
+          }
         }}
         onOpenAuth={handleOpenAuth}
         onOpenSettings={() => setShowSettingsModal(true)}

@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   BookOpenText,
+  Columns2,
   Globe,
   Languages,
   Lock,
@@ -28,6 +29,10 @@ import {
   type Story,
   SUPPORTED_LANGUAGES,
 } from '../../types';
+import {
+  getStoryEditionFamily,
+  isComparableStory,
+} from '../../utils/editionUtils';
 import {
   getModelDisplayName,
   getModelThinkingSupport,
@@ -59,6 +64,7 @@ interface ConvertBookModalProps {
     config: ConvertBookConfig,
   ) => Promise<ConvertStoryResult>;
   onOpenExistingStory: (story: Story) => void;
+  onOpenSideBySide?: (sourceStory: Story, existingEdition: Story) => void;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
   onOpenSettings?: () => void;
 }
@@ -73,6 +79,7 @@ export default function ConvertBookModal({
   generationLimitData,
   onConvert,
   onOpenExistingStory,
+  onOpenSideBySide,
   onOpenAuth,
   onOpenSettings,
 }: ConvertBookModalProps) {
@@ -211,25 +218,10 @@ export default function ConvertBookModal({
 
   const familyStories = useMemo(() => {
     if (!sourceStory) return [];
-    const groupId = sourceStory.editionGroupId || sourceStory.id;
-    const seen = new Set<string>();
-    const matches: Story[] = [];
-    for (const s of [sourceStory, ...allStories]) {
-      if (seen.has(s.id)) continue;
-      if (s.isPublic === false || s.copyrightFlag === true) continue;
-      const sGroup = s.editionGroupId || s.id;
-      if (
-        s.id === groupId ||
-        sGroup === groupId ||
-        s.sourceStoryId === sourceStory.id ||
-        s.sourceStoryId === groupId
-      ) {
-        seen.add(s.id);
-        matches.push(s);
-      }
-    }
-    return matches;
-  }, [allStories, sourceStory]);
+    return getStoryEditionFamily(sourceStory, allStories, currentUser).filter(
+      (s) => s.isPublic !== false && s.copyrightFlag !== true,
+    );
+  }, [allStories, sourceStory, currentUser]);
 
   const existingLevelsForTargetLang = useMemo(() => {
     const levels = new Set<string>();
@@ -457,21 +449,38 @@ export default function ConvertBookModal({
                     /{existingEdition.totalChapters} chapters converted)
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenExistingStory(existingEdition);
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-                >
-                  <BookOpenText className="w-3.5 h-3.5" />
-                  <span>
-                    {existingEdition.isCompleted
-                      ? 'Open Existing Book'
-                      : 'Open & Continue Converting'}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {onOpenSideBySide &&
+                    isComparableStory(sourceStory) &&
+                    isComparableStory(existingEdition) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenSideBySide(sourceStory, existingEdition);
+                        }}
+                        className="px-3.5 py-2 rounded-xl border border-sky-500/40 bg-tj-bg-card hover:bg-sky-500/10 text-sky-900 dark:text-sky-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                      >
+                        <Columns2 className="w-3.5 h-3.5" />
+                        <span>Open Side-by-Side</span>
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenExistingStory(existingEdition);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                  >
+                    <BookOpenText className="w-3.5 h-3.5" />
+                    <span>
+                      {existingEdition.isCompleted
+                        ? 'Open Existing Book'
+                        : 'Open & Continue Converting'}
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -752,21 +761,38 @@ export default function ConvertBookModal({
               Cancel
             </button>
             {existingEdition && !isIdenticalToSource ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenExistingStory(existingEdition);
-                }}
-                className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shadow-sm"
-              >
-                <BookOpenText className="w-4 h-4" />
-                <span>
-                  {existingEdition.isCompleted
-                    ? 'Open Existing Book'
-                    : 'Open In-Progress Edition'}
-                </span>
-              </button>
+              <>
+                {onOpenSideBySide &&
+                  isComparableStory(sourceStory) &&
+                  isComparableStory(existingEdition) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSideBySide(sourceStory, existingEdition);
+                      }}
+                      className="px-4 py-2 rounded-xl border border-sky-500/40 bg-tj-bg-card hover:bg-sky-500/10 text-sky-900 dark:text-sky-200 text-xs font-bold transition-all cursor-pointer flex items-center gap-2"
+                    >
+                      <Columns2 className="w-4 h-4" />
+                      <span>Open Side-by-Side</span>
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenExistingStory(existingEdition);
+                  }}
+                  className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-2 shadow-sm"
+                >
+                  <BookOpenText className="w-4 h-4" />
+                  <span>
+                    {existingEdition.isCompleted
+                      ? 'Open Existing Book'
+                      : 'Open In-Progress Edition'}
+                  </span>
+                </button>
+              </>
             ) : (
               <button
                 type="button"

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Story } from '../../types';
+import { cleanMarkdownTitle, stripMarkdown } from '../../utils/markdown';
 
 interface ExportPanelProps {
   selectedStory: Story;
@@ -301,7 +302,7 @@ export default function ExportPanel({
                                 </span>
                               </div>
                               <h4 className="text-[9px] font-extrabold text-center leading-tight">
-                                {selectedStory.title}
+                                {cleanMarkdownTitle(selectedStory.title)}
                               </h4>
                               <p className="text-[5px] text-center font-sans tracking-wide text-black/50 dark:text-white/50 -mt-1 uppercase">
                                 {selectedStory.language} Graded • Level{' '}
@@ -309,9 +310,10 @@ export default function ExportPanel({
                               </p>
                               <div className="h-[1px] w-5 bg-black/20 dark:bg-white/20 mx-auto"></div>
                               <p className="text-[7.5px] leading-[1.3] text-justify text-black/85 dark:text-white/85 line-clamp-4">
-                                {(selectedStory.chapters ??
-                                  [])[0]?.content.split(/\n+/)[0] ||
-                                  'No content available.'}
+                                {stripMarkdown(
+                                  (selectedStory.chapters ??
+                                    [])[0]?.content.split(/\n+/)[0] || '',
+                                ) || 'No content available.'}
                               </p>
                             </div>
 

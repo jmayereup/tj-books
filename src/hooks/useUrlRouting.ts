@@ -17,6 +17,7 @@ import type { IUser } from '../services/types';
 import type { Story } from '../types';
 import { getStoryIdFromSegment, slugify } from '../utils/slugify';
 import type { SortBy } from '../utils/storyFilters';
+import type { OpenCompareOptions } from './useCompareStory';
 import { parseRecentlyReadItems } from './useUserData';
 
 interface UseUrlRoutingOptions {
@@ -63,6 +64,15 @@ interface UseUrlRoutingOptions {
   setFilterCefrLevel?: (level: string[]) => void;
   sortBy?: SortBy;
   setSortBy?: (sort: SortBy) => void;
+  compareStory?: Story | null;
+  loadingCompareStoryId?: string | null;
+  compareChapterIdx?: number;
+  syncChapters?: boolean;
+  openCompareStory?: (
+    storyOrId: Story | string,
+    opts?: OpenCompareOptions,
+  ) => Promise<void>;
+  closeCompareStory?: () => void;
 }
 
 export function useUrlRouting(options: UseUrlRoutingOptions) {
@@ -88,6 +98,12 @@ export function useUrlRouting(options: UseUrlRoutingOptions) {
     setFilterCefrLevel,
     sortBy,
     setSortBy,
+    compareStory,
+    loadingCompareStoryId,
+    compareChapterIdx = 0,
+    syncChapters = true,
+    openCompareStory,
+    closeCompareStory,
   } = options;
 
   const [pendingNavigation, setPendingNavigation] = useState<{
@@ -167,6 +183,33 @@ export function useUrlRouting(options: UseUrlRoutingOptions) {
       }
       if (setSortBy && sortBy !== urlSort) {
         setSortBy(urlSort);
+      }
+
+      if ((bookChapterMatch || bookMatch) && openCompareStory) {
+        const urlCompareId = searchParams.get('compare');
+        const urlCompareChRaw = searchParams.get('compareCh');
+        const urlCompareCh = urlCompareChRaw
+          ? parseInt(urlCompareChRaw, 10)
+          : NaN;
+        const parsedCompareIdx =
+          !Number.isNaN(urlCompareCh) && urlCompareCh > 0
+            ? urlCompareCh - 1
+            : undefined;
+
+        if (urlCompareId) {
+          if (
+            urlCompareId !== compareStory?.id &&
+            urlCompareId !== loadingCompareStoryId
+          ) {
+            void openCompareStory(urlCompareId, {
+              chapterIdx: parsedCompareIdx,
+              syncChaptersOverride:
+                parsedCompareIdx !== undefined ? false : undefined,
+            });
+          }
+        } else if (compareStory) {
+          closeCompareStory?.();
+        }
       }
     }
 
@@ -284,6 +327,10 @@ export function useUrlRouting(options: UseUrlRoutingOptions) {
     sortBy,
     setSortBy,
     recentlyRead,
+    compareStory,
+    loadingCompareStoryId,
+    openCompareStory,
+    closeCompareStory,
   ]);
 
   const handleUrlRoutingRef = useRef(handleUrlRouting);
@@ -539,6 +586,13 @@ export function useUrlRouting(options: UseUrlRoutingOptions) {
         ? `${slug}-${selectedStory.id}`
         : selectedStory.id;
       targetPath = `/book/${slugSegment}/chapter/${activeChapterIdx + 1}`;
+      const activeCompareId = compareStory?.id || loadingCompareStoryId;
+      if (activeCompareId && activeCompareId !== selectedStory.id) {
+        queryParams.set('compare', activeCompareId);
+        if (!syncChapters && compareChapterIdx !== activeChapterIdx) {
+          queryParams.set('compareCh', String(compareChapterIdx + 1));
+        }
+      }
     } else {
       if (activeTab !== 'browse') {
         targetPath = `/${activeTab}`;
@@ -581,5 +635,9 @@ export function useUrlRouting(options: UseUrlRoutingOptions) {
     filterLanguage,
     filterCefrLevel,
     sortBy,
+    compareStory,
+    loadingCompareStoryId,
+    compareChapterIdx,
+    syncChapters,
   ]);
 }

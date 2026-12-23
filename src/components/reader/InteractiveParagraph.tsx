@@ -1,80 +1,9 @@
 import type React from 'react';
 import { Fragment, useMemo } from 'react';
 import { getLanguageCodeFromName, type StoryHighlight } from '../../types';
+import { parseMarkdownParagraph } from '../../utils/markdown';
 import { segmentText } from '../../utils/segmenter';
 import { HIGHLIGHT_STYLE_MAP } from './HighlightToolbar';
-
-interface StyledRange {
-  start: number;
-  end: number;
-  isBold?: boolean;
-  isItalic?: boolean;
-}
-
-function parseMarkdownRanges(text: string): {
-  cleanText: string;
-  ranges: StyledRange[];
-  isBlockquote: boolean;
-  isHeader: boolean;
-} {
-  let raw = text || '';
-  let isBlockquote = false;
-  let isHeader = false;
-
-  if (/^>\s+/.test(raw)) {
-    isBlockquote = true;
-    raw = raw.replace(/^>\s+/, '');
-  } else if (/^#+\s+/.test(raw)) {
-    isHeader = true;
-    raw = raw.replace(/^#+\s+/, '');
-  }
-
-  const ranges: StyledRange[] = [];
-  let cleanText = '';
-
-  const pattern =
-    /(\*\*\*[\s\S]+?\*\*\*|\*\*[\s\S]+?\*\*|\*[\s\S]+?\*|___[\s\S]+?___|__[\s\S]+?__|_\b[\s\S]+?\b_)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = pattern.exec(raw)) !== null) {
-    const before = raw.substring(lastIndex, match.index);
-    cleanText += before;
-
-    const matchedStr = match[0];
-    let innerText = '';
-    let isBold = false;
-    let isItalic = false;
-
-    if (matchedStr.startsWith('***') && matchedStr.endsWith('***')) {
-      innerText = matchedStr.slice(3, -3);
-      isBold = true;
-      isItalic = true;
-    } else if (matchedStr.startsWith('**') && matchedStr.endsWith('**')) {
-      innerText = matchedStr.slice(2, -2);
-      isBold = true;
-    } else if (matchedStr.startsWith('__') && matchedStr.endsWith('__')) {
-      innerText = matchedStr.slice(2, -2);
-      isBold = true;
-    } else if (matchedStr.startsWith('*') && matchedStr.endsWith('*')) {
-      innerText = matchedStr.slice(1, -1);
-      isItalic = true;
-    } else if (matchedStr.startsWith('_') && matchedStr.endsWith('_')) {
-      innerText = matchedStr.slice(1, -1);
-      isItalic = true;
-    }
-
-    const start = cleanText.length;
-    cleanText += innerText;
-    const end = cleanText.length;
-
-    ranges.push({ start, end, isBold, isItalic });
-    lastIndex = pattern.lastIndex;
-  }
-
-  cleanText += raw.substring(lastIndex);
-  return { cleanText, ranges, isBlockquote, isHeader };
-}
 
 interface InteractiveParagraphProps {
   paragraphText: string;
@@ -97,6 +26,7 @@ interface InteractiveParagraphProps {
     highlight: StoryHighlight,
     position: { x: number; y: number },
   ) => void;
+  idPrefix?: string;
 }
 
 export default function InteractiveParagraph({
@@ -112,6 +42,7 @@ export default function InteractiveParagraph({
   alignment = 'justify',
   highlights,
   onHighlightClick,
+  idPrefix = '',
 }: InteractiveParagraphProps) {
   const langCode = getLanguageCodeFromName(language);
   const isSpaceLess = [
@@ -129,8 +60,16 @@ export default function InteractiveParagraph({
     'my',
   ].some((c) => language.toLowerCase().includes(c) || langCode === c);
 
-  const { cleanText, ranges, isBlockquote, isHeader } = useMemo(() => {
-    return parseMarkdownRanges(paragraphText);
+  const {
+    cleanText,
+    ranges,
+    blockType,
+    headingLevel,
+    listMarker,
+    isBlockquote,
+    isHorizontalRule,
+  } = useMemo(() => {
+    return parseMarkdownParagraph(paragraphText);
   }, [paragraphText]);
 
   const combinedSet = useMemo(() => {
@@ -157,7 +96,7 @@ export default function InteractiveParagraph({
       currPos = endPos;
 
       const matchingRange = ranges.find(
-        (r) => startPos >= r.start && endPos <= r.end,
+        (r) => startPos < r.end && endPos > r.start,
       );
 
       // Check if segment overlaps any highlight
@@ -178,6 +117,8 @@ export default function InteractiveParagraph({
         wordIndexInPara,
         isBold: matchingRange?.isBold,
         isItalic: matchingRange?.isItalic,
+        isStrikethrough: matchingRange?.isStrikethrough,
+        isCode: matchingRange?.isCode,
         highlight: matchingHighlight,
         key: `seg-${pIdx}-${idx}-${seg.segment}`,
       };
@@ -203,12 +144,31 @@ export default function InteractiveParagraph({
     });
   }, [segments, ranges, highlights, pIdx]);
 
+  const getInlineStyleClasses = (
+    isBold = false,
+    isItalic = false,
+    isStrikethrough = false,
+    isCode = false,
+  ) => {
+    let classes = '';
+    if (isBold) classes += ' font-bold';
+    if (isItalic) classes += ' italic';
+    if (isStrikethrough) classes += ' line-through opacity-80';
+    if (isCode) {
+      classes +=
+        ' font-mono text-[0.9em] bg-tj-bg-recessed px-1 py-0.5 rounded';
+    }
+    return classes;
+  };
+
   const getHighlightClassNames = (
     highlight: StoryHighlight,
     isHighlightStart: boolean,
     isHighlightEnd: boolean,
     isBold = false,
     isItalic = false,
+    isStrikethrough = false,
+    isCode = false,
   ) => {
     const styleConfig =
       HIGHLIGHT_STYLE_MAP[highlight.color] || HIGHLIGHT_STYLE_MAP.yellow;
@@ -233,11 +193,15 @@ export default function InteractiveParagraph({
       paddingClass = isSpaceLess ? 'pr-0.5 pl-0' : 'pr-1 pl-0';
     }
 
-    let weightClass = isSpaceLess ? '' : 'font-medium';
-    if (isBold) weightClass = 'font-bold';
-    if (isItalic) weightClass += ' italic';
+    const baseWeight = isBold ? '' : isSpaceLess ? '' : 'font-medium';
+    const inlineClasses = getInlineStyleClasses(
+      isBold,
+      isItalic,
+      isStrikethrough,
+      isCode,
+    );
 
-    return `${styleConfig.bgClass} ${noteBorder} ${roundedClass} ${paddingClass} mx-0 cursor-pointer transition select-text ${weightClass}`;
+    return `${styleConfig.bgClass} ${noteBorder} ${roundedClass} ${paddingClass} mx-0 cursor-pointer transition select-text ${baseWeight}${inlineClasses}`;
   };
 
   const getWordStyle = (
@@ -248,14 +212,20 @@ export default function InteractiveParagraph({
     highlight?: StoryHighlight,
     isHighlightStart = true,
     isHighlightEnd = true,
+    isStrikethrough = false,
+    isCode = false,
   ) => {
     const wordClean = word.toLowerCase().trim();
     const isSaved = savedWordsSet?.has(wordClean);
     const isGlossary = glossaryWordsSet?.has(wordClean);
 
-    let weightClass = isSpaceLess ? '' : 'font-medium';
-    if (isBold) weightClass = 'font-bold';
-    if (isItalic) weightClass += ' italic';
+    const baseWeight = isBold ? '' : isSpaceLess ? '' : 'font-medium';
+    const inlineClasses = getInlineStyleClasses(
+      isBold,
+      isItalic,
+      isStrikethrough,
+      isCode,
+    );
 
     const paddingClass = isSpaceLess ? 'px-0' : 'px-1 -mx-1';
 
@@ -266,12 +236,14 @@ export default function InteractiveParagraph({
         isHighlightEnd,
         isBold,
         isItalic,
+        isStrikethrough,
+        isCode,
       );
       return `${highlightClasses} underline decoration-2 decoration-tj-primary underline-offset-4`;
     }
 
     if (isActive) {
-      return `text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-xs underline decoration-2 decoration-tj-primary underline-offset-4 ${paddingClass} cursor-pointer transition ${weightClass} select-text`;
+      return `text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-xs underline decoration-2 decoration-tj-primary underline-offset-4 ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
     }
 
     if (highlight) {
@@ -281,19 +253,21 @@ export default function InteractiveParagraph({
         isHighlightEnd,
         isBold,
         isItalic,
+        isStrikethrough,
+        isCode,
       );
     }
     if (isSaved) {
-      return `text-amber-800 dark:text-amber-300 border-b border-amber-500/35 dark:border-amber-400/20 hover:border-amber-600 dark:hover:border-amber-400 ${paddingClass} cursor-pointer transition ${weightClass} select-text`;
+      return `text-amber-800 dark:text-amber-300 border-b border-amber-500/35 dark:border-amber-400/20 hover:border-amber-600 dark:hover:border-amber-400 ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
     }
     if (isGlossary) {
-      return `text-tj-primary dark:text-tj-primary-hover border-b border-tj-primary-border/60 dark:border-tj-primary-border/30 hover:border-tj-primary dark:hover:border-tj-primary-hover ${paddingClass} cursor-pointer transition ${weightClass} select-text`;
+      return `text-tj-primary dark:text-tj-primary-hover border-b border-tj-primary-border/60 dark:border-tj-primary-border/30 hover:border-tj-primary dark:hover:border-tj-primary-hover ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
     }
 
     if (isSpaceLess) {
-      return `hover:text-tj-primary px-0 cursor-pointer transition underline decoration-transparent hover:decoration-tj-primary-border ${isItalic ? 'italic' : ''} select-text`;
+      return `hover:text-tj-primary px-0 cursor-pointer transition underline decoration-transparent hover:decoration-tj-primary-border${inlineClasses} select-text`;
     }
-    return `hover:text-tj-primary px-1 -mx-1 cursor-pointer transition ${weightClass} underline decoration-transparent hover:decoration-tj-primary-border select-text`;
+    return `hover:text-tj-primary px-1 -mx-1 cursor-pointer transition ${baseWeight}${inlineClasses} underline decoration-transparent hover:decoration-tj-primary-border select-text`;
   };
 
   let startSegIdx = -1;
@@ -327,11 +301,26 @@ export default function InteractiveParagraph({
     }
   };
 
+  const isListItem =
+    blockType === 'unordered_list_item' || blockType === 'ordered_list_item';
+
+  const getHeadingClass = () => {
+    if (!headingLevel || headingLevel <= 2) {
+      return 'font-bold text-xl text-slate-800 dark:text-slate-100 mt-6 mb-3';
+    }
+    if (headingLevel === 3) {
+      return 'font-bold text-lg text-slate-800 dark:text-slate-100 mt-5 mb-2.5';
+    }
+    return 'font-semibold text-base text-slate-800 dark:text-slate-100 mt-4 mb-2';
+  };
+
   const blockClass = isBlockquote
     ? 'border-l-4 border-tj-primary pl-4 italic text-slate-700 dark:text-slate-300 font-serif my-3'
-    : isHeader
-      ? 'font-bold text-lg text-slate-800 dark:text-slate-100 my-3'
-      : `${isBilingual ? '' : 'indent-4 md:indent-6'} ${getAlignmentClass()} leading-relaxed mb-4`;
+    : blockType === 'heading'
+      ? getHeadingClass()
+      : isListItem
+        ? `${getAlignmentClass()} leading-relaxed flex-1 min-w-0`
+        : `${isBilingual ? '' : 'indent-4 md:indent-6'} ${getAlignmentClass()} leading-relaxed mb-4`;
 
   // Partition segments into before, active sentence, and after so the active sentence
   // can be wrapped in a single continuous mark tag without awkward gaps in whitespace.
@@ -420,6 +409,8 @@ export default function InteractiveParagraph({
             seg.highlight,
             seg.isHighlightStart,
             seg.isHighlightEnd,
+            seg.isStrikethrough,
+            seg.isCode,
           )}
         >
           {seg.segment}
@@ -434,6 +425,8 @@ export default function InteractiveParagraph({
         seg.isHighlightEnd,
         seg.isBold,
         seg.isItalic,
+        seg.isStrikethrough,
+        seg.isCode,
       );
       return (
         // biome-ignore lint/a11y/noStaticElementInteractions: highlight segment click listener
@@ -452,7 +445,7 @@ export default function InteractiveParagraph({
       return (
         <span
           key={seg.key}
-          className={`text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-xs underline decoration-2 decoration-tj-primary underline-offset-4 cursor-pointer ${seg.isBold ? 'font-bold' : isSpaceLess ? '' : 'font-medium'} ${seg.isItalic ? 'italic' : ''} select-text`}
+          className={`text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-xs underline decoration-2 decoration-tj-primary underline-offset-4 cursor-pointer ${seg.isBold ? '' : isSpaceLess ? '' : 'font-medium'}${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)} select-text`}
         >
           {seg.segment}
         </span>
@@ -466,6 +459,8 @@ export default function InteractiveParagraph({
         seg.isHighlightEnd,
         seg.isBold,
         seg.isItalic,
+        seg.isStrikethrough,
+        seg.isCode,
       );
       return (
         // biome-ignore lint/a11y/noStaticElementInteractions: highlight segment click listener
@@ -483,17 +478,36 @@ export default function InteractiveParagraph({
     return (
       <span
         key={seg.key}
-        className={`select-text ${seg.isItalic ? 'italic' : ''} ${seg.isBold ? 'font-bold' : ''}`}
+        className={`select-text${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)}`}
       >
         {seg.segment}
       </span>
     );
   };
 
-  return (
+  if (isHorizontalRule) {
+    return (
+      <div
+        id={`${idPrefix}chapter-para-${pIdx}`}
+        data-paragraph-index={pIdx}
+        aria-hidden="true"
+        className="my-6 flex items-center justify-center gap-3 text-tj-text-muted/50 select-none"
+      >
+        <span className="h-px w-10 bg-tj-border-main" />
+        <span className="text-xs tracking-[0.35em]">• • •</span>
+        <span className="h-px w-10 bg-tj-border-main" />
+      </div>
+    );
+  }
+
+  if (!cleanText.trim()) {
+    return null;
+  }
+
+  const paragraphEl = (
     <p
       key={pIdx}
-      id={`chapter-para-${pIdx}`}
+      id={`${idPrefix}chapter-para-${pIdx}`}
       data-paragraph-index={pIdx}
       data-active-paragraph={
         activeWordRangeInPara !== null ? 'true' : undefined
@@ -504,7 +518,7 @@ export default function InteractiveParagraph({
       {beforeSegments.map(renderSegment)}
       {sentenceSegments.length > 0 && (
         <mark
-          id="active-reading-sentence"
+          id={`${idPrefix}active-reading-sentence`}
           className="bg-[#e2ece3] dark:bg-[#28362b] text-inherit rounded-md px-1 py-0.5 transition-colors duration-300 inline"
           style={{
             boxDecorationBreak: 'clone',
@@ -517,4 +531,20 @@ export default function InteractiveParagraph({
       {afterSegments.map(renderSegment)}
     </p>
   );
+
+  if (isListItem) {
+    return (
+      <div className="flex items-baseline gap-2.5 pl-3 mb-2">
+        <span
+          aria-hidden="true"
+          className="text-tj-text-muted select-none shrink-0 font-mono text-[0.85em]"
+        >
+          {blockType === 'ordered_list_item' && listMarker ? listMarker : '•'}
+        </span>
+        {paragraphEl}
+      </div>
+    );
+  }
+
+  return paragraphEl;
 }

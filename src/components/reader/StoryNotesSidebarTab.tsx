@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import type { HighlightColor, Story, StoryHighlight } from '../../types';
+import { cleanMarkdownTitle } from '../../utils/markdown';
 import { HIGHLIGHT_COLORS } from './HighlightToolbar';
 
 interface StoryNotesSidebarTabProps {
@@ -73,7 +74,7 @@ export default function StoryNotesSidebarTab({
   const handleExportAllMarkdown = () => {
     if (highlights.length === 0) return;
 
-    let md = `# Notes & Highlights: ${story.title}\n\n`;
+    let md = `# Notes & Highlights: ${cleanMarkdownTitle(story.title)}\n\n`;
     const groupedByChapter: Record<number, StoryHighlight[]> = {};
     for (const h of highlights) {
       if (!groupedByChapter[h.chapterIndex]) {
@@ -87,7 +88,7 @@ export default function StoryNotesSidebarTab({
       .sort((a, b) => a - b);
 
     for (const chIdx of chapterIndices) {
-      const rawTitle = story.chapters?.[chIdx]?.title?.trim() || '';
+      const rawTitle = cleanMarkdownTitle(story.chapters?.[chIdx]?.title || '');
       const chNum = chIdx + 1;
       const isGeneric =
         !rawTitle ||

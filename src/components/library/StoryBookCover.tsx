@@ -5,6 +5,7 @@ import {
   getStoryCoverUrl,
   hasCustomCover,
 } from '../../utils/coverUtils';
+import { cleanMarkdownTitle } from '../../utils/markdown';
 
 export interface StoryBookCoverProps {
   story: {
@@ -76,7 +77,7 @@ export default function StoryBookCover({
                   : 'text-sm sm:text-base md:text-[17px]'
             }`}
           >
-            {story.title}
+            {cleanMarkdownTitle(story.title)}
           </h3>
           <p
             className={`uppercase tracking-wider font-mono font-bold ${coverStyle.textMuted} ${
@@ -101,7 +102,7 @@ export default function StoryBookCover({
       {/* Background Image (Custom AI Cover or Generic Genre Cover) */}
       <img
         src={coverUrl}
-        alt={isCustom ? `${story.title} Cover` : ''}
+        alt={isCustom ? `${cleanMarkdownTitle(story.title)} Cover` : ''}
         onError={() => setImgError(true)}
         className="absolute inset-0 w-full h-full object-cover z-0 transition-opacity duration-300"
         loading={isHero ? 'eager' : 'lazy'}
@@ -138,7 +139,7 @@ export default function StoryBookCover({
                     : 'text-[15px] sm:text-base md:text-[17px]'
               }`}
             >
-              {story.title}
+              {cleanMarkdownTitle(story.title)}
             </h3>
           </div>
 

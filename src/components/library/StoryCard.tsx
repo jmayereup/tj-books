@@ -24,6 +24,7 @@ import {
   type Story,
 } from '../../types';
 import { hasCustomCover } from '../../utils/coverUtils';
+import { cleanMarkdownTitle } from '../../utils/markdown';
 import { getModelDisplayName } from '../../utils/modelUtils';
 import { countWords } from '../../utils/wordCounter';
 import StoryBookCover from './StoryBookCover';
@@ -260,7 +261,7 @@ export default function StoryCard({
                     lang={getLanguageCodeFromName(story.language)}
                     className="text-base sm:text-lg font-serif font-extrabold text-tj-text-main leading-snug"
                   >
-                    {story.title}
+                    {cleanMarkdownTitle(story.title)}
                   </h3>
                   <div className="flex items-center gap-2 mt-1.5 flex-wrap font-mono text-[10px] font-bold">
                     <span className="px-1.5 py-0.5 bg-tj-primary-light dark:bg-tj-primary-light/10 text-tj-text-main rounded border border-tj-border-main/60 uppercase">

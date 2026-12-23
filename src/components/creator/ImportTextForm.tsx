@@ -24,6 +24,7 @@ import {
 } from '../../types';
 import { getModelThinkingSupport } from '../../utils/modelUtils';
 import { getRecommendedWordCount } from '../../utils/storyEstimation';
+import { stripMarkdown } from '../../utils/markdown';
 import {
   MAX_IMPORT_CHAPTERS,
   MAX_IMPORT_CHARS,
@@ -194,7 +195,9 @@ export default function ImportTextForm({
       setTitleOverrides({});
       setFormError('');
       if (!bookTitle.trim() && file.name) {
-        const cleanedName = file.name.replace(/\.(txt|md|markdown)$/i, '').trim();
+        const cleanedName = file.name
+          .replace(/\.(txt|md|markdown)$/i, '')
+          .trim();
         if (cleanedName) setBookTitle(cleanedName);
       }
     };
@@ -302,7 +305,8 @@ export default function ImportTextForm({
       cefrLevel: processingMode === 'as_is' ? asIsCefrLevel : targetCefrLevel,
       autoDetectCefr: processingMode === 'as_is' && asIsCefrLevel === 'auto',
       genre,
-      storyTitle: bookTitle.trim() || undefined,
+      storyTitle:
+        bookTitle.trim() || splitResult.detectedBookTitle || undefined,
       sourceChapters: preparedChapters,
       chapterLength: resolvedChapterLength,
       model: processingMode === 'as_is' ? undefined : selectedModel,
@@ -478,7 +482,9 @@ export default function ImportTextForm({
           type="text"
           value={bookTitle}
           onChange={(e) => setBookTitle(e.target.value)}
-          placeholder="e.g., The Old Man and the Sea"
+          placeholder={
+            splitResult.detectedBookTitle || 'e.g., The Old Man and the Sea'
+          }
           className="w-full px-3.5 py-2.5 rounded-xl border border-tj-border-main bg-tj-bg-card text-tj-text-main text-sm focus:border-tj-primary focus:outline-none focus:ring-1 focus:ring-tj-primary"
         />
       </div>
@@ -740,9 +746,7 @@ export default function ImportTextForm({
               onClick={() => setShowPreview((p) => !p)}
               className="w-full flex items-center justify-between py-1 text-xs font-semibold text-tj-text-main cursor-pointer"
             >
-              <span>
-                Preview Chapters ({splitResult.chapters.length})
-              </span>
+              <span>Preview Chapters ({splitResult.chapters.length})</span>
               {showPreview ? (
                 <ChevronUp className="w-4 h-4 text-tj-text-muted" />
               ) : (
@@ -757,10 +761,10 @@ export default function ImportTextForm({
                     titleOverrides[ch.chapterNumber] !== undefined
                       ? titleOverrides[ch.chapterNumber]
                       : ch.title;
-                  const snippet = ch.content
+                  const plainSnippet = stripMarkdown(ch.content)
                     .replace(/\s+/g, ' ')
-                    .trim()
-                    .slice(0, 110);
+                    .trim();
+                  const snippet = plainSnippet.slice(0, 110);
                   return (
                     <div
                       key={ch.chapterNumber}
@@ -788,7 +792,7 @@ export default function ImportTextForm({
                       </div>
                       <p className="text-[11px] text-tj-text-muted truncate">
                         {snippet}
-                        {ch.content.length > 110 ? '…' : ''}
+                        {plainSnippet.length > 110 ? '…' : ''}
                       </p>
                     </div>
                   );

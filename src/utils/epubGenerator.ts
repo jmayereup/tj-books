@@ -5,6 +5,12 @@ import {
   type Story,
 } from '../types';
 import { getStoryCoverUrls } from './coverUtils';
+import {
+  cleanMarkdownTitle,
+  parseMarkdownParagraph,
+  renderMarkdownParagraphHtml,
+  renderStyledTextSegmentsHtml,
+} from './markdown';
 import { getModelDisplayName } from './modelUtils';
 import { segmentText } from './segmenter';
 
@@ -25,14 +31,6 @@ function escapeXml(unsafe: string): string {
         return c;
     }
   });
-}
-
-function formatInlineMarkdownToHtml(str: string): string {
-  if (!str) return '';
-  return str
-    .replace(/(\*\*|__)(.*?)\1/g, '<strong>$2</strong>')
-    .replace(/(\*|_)(.*?)\1/g, '<em>$2</em>')
-    .replace(/~~(.*?)~~/g, '<del>$1</del>');
 }
 
 // Helper to convert WebP Blob to JPEG Blob in browser using Canvas
@@ -88,6 +86,7 @@ export async function generateEpub(story: Story): Promise<Blob> {
     !!story.translationLanguage ||
     (story.chapters ?? []).some((ch) => ch.content.includes('Translation:'));
   const stripBranding = story.isPublic === false;
+  const cleanStoryTitle = cleanMarkdownTitle(story.title);
 
   // Attempt to load the cover image from candidate URLs (CDN R2 -> PB API proxy -> tj-gen static fallback)
   let coverBlob: Blob | null = null;
@@ -155,13 +154,14 @@ export async function generateEpub(story: Story): Promise<Blob> {
   (story.chapters ?? []).forEach((chapter, index) => {
     const idx = index + 1;
     const playOrder = idx + 1;
+    const cleanChapterTitle = cleanMarkdownTitle(chapter.title);
     chaptersManifest += `    <item id="chapter_${idx}" href="chapter_${idx}.html" media-type="application/xhtml+xml"/>\n`;
     chaptersSpine += `    <itemref idref="chapter_${idx}"/>\n`;
     chaptersToc += `    <navPoint id="navpoint-${idx + 1}" playOrder="${playOrder}">
-      <navLabel><text>Chapter ${idx}: ${escapeXml(chapter.title)}</text></navLabel>
+      <navLabel><text>Chapter ${idx}: ${escapeXml(cleanChapterTitle)}</text></navLabel>
       <content src="chapter_${idx}.html"/>
     </navPoint>\n`;
-    chaptersNavList += `      <li style="margin-bottom: 8px;"><a href="chapter_${idx}.html" class="vocab-link">Chapter ${idx}: ${escapeXml(chapter.title)}</a></li>\n`;
+    chaptersNavList += `      <li style="margin-bottom: 8px;"><a href="chapter_${idx}.html" class="vocab-link">Chapter ${idx}: ${escapeXml(cleanChapterTitle)}</a></li>\n`;
   });
 
   let nextPlayOrder = (story.chapters?.length ?? 0) + 2;
@@ -197,10 +197,10 @@ export async function generateEpub(story: Story): Promise<Blob> {
     `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="BookId" version="3.0" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:title>${escapeXml(story.title)}</dc:title>
+    <dc:title>${escapeXml(cleanStoryTitle)}</dc:title>
     <dc:language>${languageCode}</dc:language>
     <dc:identifier id="BookId">urn:uuid:${uuid}</dc:identifier>
-    <dc:creator>${stripBranding ? escapeXml(story.title || 'Anonymous') : 'Easy eBooks'}</dc:creator>
+    <dc:creator>${stripBranding ? escapeXml(cleanStoryTitle || 'Anonymous') : 'Easy eBooks'}</dc:creator>
     <dc:description>${escapeXml(story.description || `Bilingual CEFR Graded reader for learning ${story.language} at ${story.cefrLevel} proficiency level.`)}</dc:description>
     <meta property="dcterms:modified">${isoDate}</meta>${metadataCover}
   </metadata>
@@ -262,7 +262,7 @@ ${chaptersNavList}      <li style="margin-bottom: 8px;"><a href="ending.html" cl
     <meta name="dtb:maxPageNumber" content="0"/>
   </head>
   <docTitle>
-    <text>${escapeXml(story.title)}</text>
+    <text>${escapeXml(cleanStoryTitle)}</text>
   </docTitle>
   <navMap>
     <navPoint id="navpoint-1" playOrder="1">
@@ -355,6 +355,32 @@ ${chaptersToc}    <navPoint id="navpoint-${endingPlayOrder}" playOrder="${ending
   margin-bottom: 1.25em;
   text-indent: ${isBilingual ? '0' : '1.2em'};
   text-align: justify;
+}
+.chapter-subheading {
+  font-size: 1.25em;
+  font-weight: bold;
+  margin-top: 1.5em;
+  margin-bottom: 0.6em;
+  color: #000000;
+}
+.chapter-blockquote {
+  border-left: 3px solid #cbd5e1;
+  padding-left: 14px;
+  margin: 1em 0;
+  font-style: italic;
+  color: #334155;
+}
+.chapter-list-item {
+  margin-bottom: 0.5em;
+  padding-left: 1.25em;
+  text-indent: 0;
+  text-align: left;
+}
+.chapter-hr {
+  border: none;
+  border-top: 1px solid #cbd5e1;
+  width: 35%;
+  margin: 1.5em auto;
 }
 .chapter-translation-p {
   font-family: sans-serif;
@@ -499,12 +525,12 @@ a.glossary-backlink {
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" lang="${languageCode}" xml:lang="${languageCode}">
 <head>
-  <title>${escapeXml(story.title)}</title>
+  <title>${escapeXml(cleanStoryTitle)}</title>
   <link rel="stylesheet" href="style.css" type="text/css"/>
 </head>
 <body>
   <div class="title-container">
-    <h1 class="book-title">${escapeXml(story.title)}</h1>
+    <h1 class="book-title">${escapeXml(cleanStoryTitle)}</h1>
     <h2 class="book-language">${story.language} Learner Edition</h2>
     <div class="book-meta">
       <p><strong>Level:</strong> CEFR ${story.cefrLevel}</p>
@@ -531,6 +557,7 @@ a.glossary-backlink {
   // 8. Core individual chapter files
   (story.chapters ?? []).forEach((chapter, index) => {
     const idx = index + 1;
+    const cleanChapterTitle = cleanMarkdownTitle(chapter.title);
     const occurrenceTracker: { [key: string]: number } = {};
 
     // Split text into lines/paragraphs safely
@@ -543,35 +570,78 @@ a.glossary-backlink {
       .map((p) => {
         if (p.startsWith('Translation:')) {
           const stripped = p.replace(/^Translation:\s*/i, '');
-          return `      <p class="chapter-translation-p">${escapeXml(stripped)}</p>`;
+          const rendered = renderMarkdownParagraphHtml(stripped, escapeXml);
+          return `      <p class="chapter-translation-p">${rendered.innerHtml}</p>`;
+        }
+
+        const parsed = parseMarkdownParagraph(p);
+        if (parsed.isHorizontalRule) {
+          return `      <hr class="chapter-hr"/>`;
+        }
+        if (!parsed.cleanText) {
+          return '';
         }
 
         const glossaryWordsSet = new Set(
           (chapter.vocabulary || []).map((v) => v.word.toLowerCase().trim()),
         );
-        const segments = segmentText(p, languageCode, glossaryWordsSet);
-
-        const highlightedContent = formatInlineMarkdownToHtml(
-          segments
-            .map((seg) => {
-              const segLower = seg.segment.toLowerCase().trim();
-              const vocabIndex = (chapter.vocabulary || []).findIndex(
-                (v) => v.word.toLowerCase().trim() === segLower,
-              );
-              if (vocabIndex !== -1 && seg.isWordLike) {
-                const occurrences = occurrenceTracker[segLower] || 0;
-                occurrenceTracker[segLower] = occurrences + 1;
-                const refId = `ref-${idx}-${vocabIndex}${occurrences > 0 ? `-occ-${occurrences}` : ''}`;
-                const noteId = `note-${idx}-${vocabIndex}`;
-                return `<a epub:type="noteref" class="vocab-link" id="${refId}" href="#${noteId}"><span class="highlight">${escapeXml(seg.segment)}</span></a>`;
-              }
-              return escapeXml(seg.segment);
-            })
-            .join(''),
+        const segments = segmentText(
+          parsed.cleanText,
+          languageCode,
+          glossaryWordsSet,
         );
+
+        let cursor = 0;
+        const mappedSegments = segments.map((seg) => {
+          const start = cursor;
+          const end = cursor + seg.segment.length;
+          cursor = end;
+          const segLower = seg.segment.toLowerCase().trim();
+          const vocabIndex = (chapter.vocabulary || []).findIndex(
+            (v) => v.word.toLowerCase().trim() === segLower,
+          );
+          if (vocabIndex !== -1 && seg.isWordLike) {
+            const occurrences = occurrenceTracker[segLower] || 0;
+            occurrenceTracker[segLower] = occurrences + 1;
+            const refId = `ref-${idx}-${vocabIndex}${occurrences > 0 ? `-occ-${occurrences}` : ''}`;
+            const noteId = `note-${idx}-${vocabIndex}`;
+            return {
+              text: seg.segment,
+              start,
+              end,
+              renderHtml: (escaped: string) =>
+                `<a epub:type="noteref" class="vocab-link" id="${refId}" href="#${noteId}"><span class="highlight">${escaped}</span></a>`,
+            };
+          }
+          return { text: seg.segment, start, end };
+        });
+
+        const highlightedContent = renderStyledTextSegmentsHtml(
+          mappedSegments,
+          parsed.ranges,
+          escapeXml,
+        );
+
+        if (parsed.blockType === 'heading') {
+          return `      <h2 class="chapter-subheading">${highlightedContent}</h2>`;
+        }
+        if (parsed.blockType === 'blockquote') {
+          return `      <blockquote class="chapter-blockquote">${highlightedContent}</blockquote>`;
+        }
+        if (
+          parsed.blockType === 'unordered_list_item' ||
+          parsed.blockType === 'ordered_list_item'
+        ) {
+          const marker =
+            parsed.blockType === 'ordered_list_item' && parsed.listMarker
+              ? `${escapeXml(parsed.listMarker)} `
+              : '&#8226; ';
+          return `      <p class="chapter-list-item">${marker}${highlightedContent}</p>`;
+        }
 
         return `      <p class="chapter-p">${highlightedContent}</p>`;
       })
+      .filter(Boolean)
       .join('\n');
 
     let questionsHtml = '';
@@ -646,12 +716,12 @@ ${itemsHtml}
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${languageCode}" xml:lang="${languageCode}">
 <head>
-  <title>${escapeXml(chapter.title)}</title>
+  <title>${escapeXml(cleanChapterTitle)}</title>
   <link rel="stylesheet" href="style.css" type="text/css"/>
 </head>
 <body>
   <div class="chapter-container">
-    <h1 class="chapter-title">${escapeXml(chapter.title)}</h1>
+    <h1 class="chapter-title">${escapeXml(cleanChapterTitle)}</h1>
     <div class="chapter-meta">Chapter ${idx} of ${story.chapters?.length ?? 0}</div>
     <div class="chapter-content">
 ${paragraphsHtml}
@@ -689,7 +759,7 @@ ${glossaryHtml}
           )
           .join('\n');
         return `    <section id="answers-ch-${idx}">
-      <h2 class="answer-chapter-title">Chapter ${idx}: ${escapeXml(chapter.title)}</h2>
+      <h2 class="answer-chapter-title">Chapter ${idx}: ${escapeXml(cleanMarkdownTitle(chapter.title))}</h2>
 ${tfHtml}
 ${saHtml}
       <p><a href="chapter_${idx}.html#questions-ch-${idx}" class="glossary-backlink" style="font-size: 0.85em; text-decoration: underline;">&larr; Back to Chapter ${idx} Questions</a></p>

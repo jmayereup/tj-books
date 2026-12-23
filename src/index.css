@@ -191,6 +191,11 @@
   }
 
   /* Printable content styling */
+  .compare-pane-scroll {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
   .bg-\[\#FAF9F6\],
   .dark\:bg-\[\#111827\] {
     background: transparent;

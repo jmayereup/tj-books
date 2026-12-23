@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { Story } from '../types';
 import { getStoryCoverUrl } from '../utils/coverUtils';
+import { cleanMarkdownTitle, stripMarkdown } from '../utils/markdown';
 import { slugify } from '../utils/slugify';
 
 export function useDocumentMetadata(
@@ -42,18 +43,20 @@ export function useDocumentMetadata(
       return;
     }
 
+    const cleanStoryTitle = cleanMarkdownTitle(story.title);
+    const cleanDesc = story.description ? stripMarkdown(story.description) : '';
     const activeChapter = story.chapters
       ? story.chapters[activeChapterIndex]
       : undefined;
     const chapterLabel = activeChapter
-      ? ` | Ch ${activeChapter.chapterNumber}: ${activeChapter.title}`
+      ? ` | Ch ${activeChapter.chapterNumber}: ${cleanMarkdownTitle(activeChapter.title)}`
       : '';
     const cefrLabel = story.cefrLevel ? ` (CEFR ${story.cefrLevel})` : '';
 
-    const newTitle = `${story.title}${chapterLabel}${cefrLabel} - Graded ${story.language}`;
-    const newDesc = story.description
-      ? `${story.description} Graded for ${story.language} at CEFR ${story.cefrLevel} difficulty.`
-      : `Read "${story.title}" graded for ${story.language} at CEFR ${story.cefrLevel} difficulty. Includes interactive translations, Text-to-Speech audio, and EPUB downloads.`;
+    const newTitle = `${cleanStoryTitle}${chapterLabel}${cefrLabel} - Graded ${story.language}`;
+    const newDesc = cleanDesc
+      ? `${cleanDesc} Graded for ${story.language} at CEFR ${story.cefrLevel} difficulty.`
+      : `Read "${cleanStoryTitle}" graded for ${story.language} at CEFR ${story.cefrLevel} difficulty. Includes interactive translations, Text-to-Speech audio, and EPUB downloads.`;
 
     document.title = newTitle;
     updateMetaTag('name', 'description', newDesc);
@@ -68,7 +71,7 @@ export function useDocumentMetadata(
     updateMetaTag('property', 'og:image:type', 'image/jpeg');
     updateMetaTag('property', 'og:image:width', '480');
     updateMetaTag('property', 'og:image:height', '672');
-    updateMetaTag('property', 'og:image:alt', story.title);
+    updateMetaTag('property', 'og:image:alt', cleanStoryTitle);
     updateMetaTag('name', 'twitter:image', coverUrl);
     updateMetaTag('name', 'twitter:card', 'summary_large_image');
 
@@ -76,11 +79,11 @@ export function useDocumentMetadata(
     injectJsonLdSchema({
       '@context': 'https://schema.org',
       '@type': 'Book',
-      '@id': `${window.location.origin}/book/${slugify(story.title)}-${story.id}`,
-      name: story.title,
+      '@id': `${window.location.origin}/book/${slugify(cleanStoryTitle)}-${story.id}`,
+      name: cleanStoryTitle,
       bookFormat: 'https://schema.org/EBook',
       inLanguage: story.language,
-      description: story.description || newDesc,
+      description: cleanDesc || newDesc,
       educationalLevel: `CEFR ${story.cefrLevel}`,
       genre: story.genre,
       numberOfPages: (story.chapters?.length ?? 0) * 8, // Estimated page count

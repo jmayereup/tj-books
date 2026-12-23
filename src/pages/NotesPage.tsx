@@ -25,6 +25,7 @@ import {
   updateStoryHighlight,
 } from '../services/db';
 import type { IUser } from '../services/types';
+import { cleanMarkdownTitle } from '../utils/markdown';
 import {
   getLanguageCodeFromName,
   type HighlightColor,
@@ -124,7 +125,9 @@ export default function NotesPage({
       const story = storyMap.get(id);
       return {
         id,
-        title: story?.title || `Book (${id.substring(0, 8)})`,
+        title:
+          cleanMarkdownTitle(story?.title || '') ||
+          `Book (${id.substring(0, 8)})`,
         count: highlights.filter((h) => h.story === id).length,
       };
     });
@@ -256,7 +259,7 @@ export default function NotesPage({
   // Helper to format chapter label without repeating "Chapter X"
   const formatChapterLabel = (chapterIdx: number, rawTitle?: string) => {
     const chNum = chapterIdx + 1;
-    const trimmed = rawTitle?.trim() || '';
+    const trimmed = cleanMarkdownTitle(rawTitle || '');
     if (
       !trimmed ||
       /^chapter\s*\d+$/i.test(trimmed) ||
@@ -276,7 +279,7 @@ export default function NotesPage({
     if (story) {
       const rawTitle = story.chapters?.[h.chapterIndex]?.title;
       const chLabel = formatChapterLabel(h.chapterIndex, rawTitle);
-      content += `\n— ${story.title}, ${chLabel}`;
+      content += `\n— ${cleanMarkdownTitle(story.title)}, ${chLabel}`;
     }
     navigator.clipboard.writeText(content);
     setCopiedHighlightId(h.id);
@@ -300,7 +303,8 @@ export default function NotesPage({
 
     for (const [storyId, list] of Object.entries(groupedByBook)) {
       const story = storyMap.get(storyId);
-      const storyTitle = story?.title || `Book ID: ${storyId}`;
+      const storyTitle =
+        cleanMarkdownTitle(story?.title || '') || `Book ID: ${storyId}`;
       md += `## 📖 ${storyTitle}\n\n`;
 
       // Group by chapter
@@ -646,7 +650,8 @@ export default function NotesPage({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredHighlights.map((h) => {
             const story = storyMap.get(h.story);
-            const storyTitle = story?.title || `Book ID: ${h.story}`;
+            const storyTitle =
+              cleanMarkdownTitle(story?.title || '') || `Book ID: ${h.story}`;
             const rawChapterTitle = story?.chapters?.[h.chapterIndex]?.title;
             const chapterLabel = formatChapterLabel(
               h.chapterIndex,

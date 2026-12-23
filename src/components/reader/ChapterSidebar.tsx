@@ -39,6 +39,7 @@ import {
   SUPPORTED_LANGUAGES,
   type VocabularyTerm,
 } from '../../types';
+import { cleanMarkdownTitle } from '../../utils/markdown';
 import { getModelDisplayName } from '../../utils/modelUtils';
 import { extractChapterOutline } from '../../utils/outlineParser';
 import {
@@ -480,7 +481,9 @@ export default function ChapterSidebar({
                       className="truncate flex-1"
                     >
                       {isLoaded
-                        ? (story.chapters ?? [])[index]?.title
+                        ? cleanMarkdownTitle(
+                            (story.chapters ?? [])[index]?.title || '',
+                          )
                         : `Chapter ${chapterNum}`}
                     </span>
                   </button>
@@ -493,9 +496,9 @@ export default function ChapterSidebar({
                           e.stopPropagation();
                           if (
                             confirm(
-                              `Are you sure you want to delete Chapter ${chapterNum}: "${
-                                (story.chapters ?? [])[index]?.title
-                              }"? This will shift subsequent chapters and cannot be undone.`,
+                              `Are you sure you want to delete Chapter ${chapterNum}: "${cleanMarkdownTitle(
+                                (story.chapters ?? [])[index]?.title || '',
+                              )}"? This will shift subsequent chapters and cannot be undone.`,
                             )
                           ) {
                             onDeleteChapter(index);
@@ -1264,9 +1267,7 @@ export default function ChapterSidebar({
               language={story.language}
               cefrLevel={story.cefrLevel}
               customOpenRouterKey={customOpenRouterKey}
-              model={
-                story.model === 'imported_text' ? undefined : story.model
-              }
+              model={story.model === 'imported_text' ? undefined : story.model}
               nextChapterNumber={(story.chapters?.length ?? 0) + 1}
             />
           )}

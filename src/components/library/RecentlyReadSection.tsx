@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
 import { GENRES, getLanguageCodeFromName, type Story } from '../../types';
+import { cleanMarkdownTitle } from '../../utils/markdown';
 import StoryBookCover from './StoryBookCover';
 
 interface RecentlyReadSectionProps {
@@ -143,7 +144,7 @@ export default function RecentlyReadSection({
                 <div>
                   <div className="flex items-start justify-between gap-4">
                     <h4 className="text-sm font-serif font-extrabold text-tj-text-main leading-tight line-clamp-2 mb-0.5">
-                      {story.title}
+                      {cleanMarkdownTitle(story.title)}
                     </h4>
                     {/* CEFR & Language tags */}
                     <div className="flex items-center gap-1 shrink-0 mt-0.5">

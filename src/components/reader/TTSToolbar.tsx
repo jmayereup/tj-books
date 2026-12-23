@@ -5,6 +5,7 @@ import {
   AlignRight,
   ArrowLeftRight,
   ChevronDown,
+  Columns2,
   Edit,
   Eye,
   Flag,
@@ -63,6 +64,8 @@ interface TTSToolbarProps {
   onReaderSettingsOpenChange?: (open: boolean) => void;
   autoPlayWord?: boolean;
   setAutoPlayWord?: (enabled: boolean) => void;
+  onOpenComparePicker?: () => void;
+  siblingEditionsCount?: number;
 }
 
 export default function TTSToolbar({
@@ -104,6 +107,8 @@ export default function TTSToolbar({
   onReaderSettingsOpenChange,
   autoPlayWord = true,
   setAutoPlayWord,
+  onOpenComparePicker,
+  siblingEditionsCount = 0,
 }: TTSToolbarProps) {
   const [internalSettingsOpen, setInternalSettingsOpen] =
     useState<boolean>(false);
@@ -201,6 +206,24 @@ export default function TTSToolbar({
         >
           <Settings2 className="w-4 h-4" />
         </button>
+
+        {/* SIDE-BY-SIDE COMPARE TRIGGER */}
+        {onOpenComparePicker && (
+          <button
+            type="button"
+            onClick={onOpenComparePicker}
+            className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 dark:hover:text-tj-primary-hover bg-transparent hover:text-tj-primary hover:border-slate-300 transition-all cursor-pointer flex items-center justify-center gap-1.5 text-xs font-semibold shrink-0"
+            title="Open another book or version side by side"
+          >
+            <Columns2 className="w-4 h-4" />
+            <span className="hidden sm:inline">Compare</span>
+            {siblingEditionsCount > 0 && (
+              <span className="hidden sm:inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-tj-bg-recessed text-[10px] font-mono font-bold text-tj-text-main">
+                {siblingEditionsCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {/* ZEN MODE TRIGGER */}
         <button

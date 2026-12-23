@@ -41,6 +41,7 @@ import {
   SUPPORTED_LANGUAGES,
   type VocabularyTerm,
 } from '../types';
+import { cleanMarkdownTitle, parseMarkdownParagraph } from '../utils/markdown';
 import { buildApiHeaders } from '../utils/modelUtils';
 import { canOverrideConversionDefaults } from '../utils/permissionUtils';
 import {
@@ -69,6 +70,49 @@ import PreferredLanguageModal from './reader/PreferredLanguageModal';
 import TranslationToast from './reader/TranslationToast';
 import TTSToolbar from './reader/TTSToolbar';
 import VocabGlossary from './reader/VocabGlossary';
+
+import { Fragment, type ReactNode } from 'react';
+
+function renderFormattedTranslation(text: string): ReactNode {
+  const { cleanText, ranges } = parseMarkdownParagraph(text);
+  if (!cleanText || ranges.length === 0) return cleanText;
+
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i];
+    if (r.start > cursor) {
+      nodes.push(
+        <Fragment key={`t-${cursor}`}>
+          {cleanText.slice(cursor, r.start)}
+        </Fragment>,
+      );
+    }
+    const slice = cleanText.slice(r.start, r.end);
+    let node: ReactNode = slice;
+    if (r.isCode) {
+      node = (
+        <code className="font-mono text-[0.9em] bg-tj-bg-recessed px-1 py-0.5 rounded">
+          {node}
+        </code>
+      );
+    }
+    if (r.isStrikethrough) node = <del className="opacity-80">{node}</del>;
+    if (r.isItalic) node = <em>{node}</em>;
+    if (r.isBold) node = <strong>{node}</strong>;
+    nodes.push(<Fragment key={`r-${r.start}-${i}`}>{node}</Fragment>);
+    cursor = r.end;
+  }
+
+  if (cursor < cleanText.length) {
+    nodes.push(
+      <Fragment key={`t-${cursor}`}>{cleanText.slice(cursor)}</Fragment>,
+    );
+  }
+
+  return nodes;
+}
 
 /**
  * Slices chapter text starting precisely at the clicked word, preserving natural flow.
@@ -206,6 +250,8 @@ interface ReaderPanelProps {
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
   onContinueConversion?: (story: Story) => Promise<void>;
   generationLimitData?: GenerationLimitData;
+  onOpenComparePicker?: () => void;
+  siblingEditionsCount?: number;
 }
 
 export default function ReaderPanel({
@@ -253,6 +299,8 @@ export default function ReaderPanel({
   isGeneratingCover = false,
   onContinueConversion,
   generationLimitData,
+  onOpenComparePicker,
+  siblingEditionsCount = 0,
 }: ReaderPanelProps) {
   const readerRef = useRef<HTMLDivElement>(null);
   const translationTargetLanguage = useUIStore(
@@ -362,7 +410,8 @@ export default function ReaderPanel({
   const hasChaptersLackingQuestions = useMemo(
     () =>
       (story.chapters ?? []).some(
-        (ch) => Boolean(ch.content?.trim()) && !hasChapterQuestions(ch.questions),
+        (ch) =>
+          Boolean(ch.content?.trim()) && !hasChapterQuestions(ch.questions),
       ),
     [story.chapters],
   );
@@ -537,7 +586,7 @@ export default function ReaderPanel({
         if (seg.isWordLike) {
           words.push({
             word: seg.segment,
-            paragraphText: dp.original,
+            paragraphText: cleanPara,
             pIdx,
             indexInPara: indexInPara++,
           });
@@ -864,7 +913,11 @@ export default function ReaderPanel({
       }
       return;
     }
-    playParagraphTranslation(pIdx, text, effectiveTranslationLanguage);
+    playParagraphTranslation(
+      pIdx,
+      stripMarkdown(text),
+      effectiveTranslationLanguage,
+    );
   };
 
   // Resume chapter narration starting from the exact clicked word sentence chunk
@@ -911,7 +964,7 @@ export default function ReaderPanel({
 
     const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
     const segments = segmentText(
-      dp.original,
+      getParagraphCleanText(dp.original),
       targetLangCode,
       segmentMatchingSet,
     );
@@ -1376,7 +1429,7 @@ export default function ReaderPanel({
 
     const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
     const segments = segmentText(
-      dp.original,
+      getParagraphCleanText(dp.original),
       targetLangCode,
       segmentMatchingSet,
     );
@@ -1426,7 +1479,7 @@ export default function ReaderPanel({
       setIsToastExpanded(true);
       setSelectedWord({
         word: highlight.text,
-        context: dp.original,
+        context: getParagraphCleanText(dp.original),
         translation: '',
         partOfSpeech: 'Phrase',
         definition: '',
@@ -1505,7 +1558,7 @@ export default function ReaderPanel({
       setIsToastExpanded(true);
       setSelectedWord({
         word: text,
-        context: dp.original,
+        context: getParagraphCleanText(dp.original),
         translation: '',
         partOfSpeech: 'Phrase',
         definition: '',
@@ -1531,15 +1584,18 @@ export default function ReaderPanel({
   const playSentenceContainingWord = (word: string, paragraphText: string) => {
     if (!window.speechSynthesis) return;
 
+    const cleanParagraph = stripMarkdown(paragraphText);
     const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
-    let sentenceToPlay = paragraphText;
+    let sentenceToPlay = cleanParagraph;
 
     if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
       try {
         const segmenter = new Intl.Segmenter(targetLangCode, {
           granularity: 'sentence',
         });
-        const sentences = Array.from(segmenter.segment(paragraphText)) as any[];
+        const sentences = Array.from(
+          segmenter.segment(cleanParagraph),
+        ) as any[];
         const found = sentences.find((s) =>
           s.segment.toLowerCase().includes(word.toLowerCase()),
         );
@@ -1551,7 +1607,7 @@ export default function ReaderPanel({
       }
     } else {
       const sentenceBoundaries = /([.!?。！？]|\n)/;
-      const parts = paragraphText.split(sentenceBoundaries);
+      const parts = cleanParagraph.split(sentenceBoundaries);
       const reconstructed: string[] = [];
       let current = '';
       for (let i = 0; i < parts.length; i++) {
@@ -2043,6 +2099,8 @@ export default function ReaderPanel({
                       onReaderSettingsOpenChange={setIsReaderSettingsOpen}
                       autoPlayWord={autoPlayWord}
                       setAutoPlayWord={setAutoPlayWord}
+                      onOpenComparePicker={onOpenComparePicker}
+                      siblingEditionsCount={siblingEditionsCount}
                     />
                   ) : null
                 ) : (
@@ -2111,7 +2169,7 @@ export default function ReaderPanel({
                           )}
                           className="text-2xl sm:text-[28px] font-medium font-serif text-tj-text-main tracking-tight leading-[36px] break-words"
                         >
-                          {activeChapter.title}
+                          {cleanMarkdownTitle(activeChapter.title)}
                         </h2>
                         <div className="h-0.5 w-12 bg-tj-tertiary mt-3"></div>
                       </div>
@@ -2225,6 +2283,14 @@ export default function ReaderPanel({
                               }
                             : null;
 
+                        const parsedPrimary = parseMarkdownParagraph(
+                          dp.original,
+                        );
+                        const canPlayLineAudio =
+                          showLineAudio &&
+                          !parsedPrimary.isHorizontalRule &&
+                          parsedPrimary.cleanText.trim().length > 0;
+
                         return (
                           <div
                             key={idx}
@@ -2247,7 +2313,7 @@ export default function ReaderPanel({
                               </div>
                             )}
 
-                            {showLineAudio ? (
+                            {canPlayLineAudio ? (
                               <div className="flex items-start gap-3">
                                 <div className="flex-1 min-w-0">
                                   <InteractiveParagraph
@@ -2332,7 +2398,9 @@ export default function ReaderPanel({
                                       }}
                                       className="text-tj-text-muted pl-4 border-l-2 border-tj-border-main select-text"
                                     >
-                                      {dp.translation}
+                                      {renderFormattedTranslation(
+                                        dp.translation,
+                                      )}
                                     </p>
                                   </div>
                                   <button
@@ -2378,7 +2446,7 @@ export default function ReaderPanel({
                                   }}
                                   className="text-tj-text-muted pl-4 border-l-2 border-tj-border-main select-text"
                                 >
-                                  {dp.translation}
+                                  {renderFormattedTranslation(dp.translation)}
                                 </p>
                               ))}
                           </div>
@@ -2619,8 +2687,9 @@ export default function ReaderPanel({
                                   </h4>
                                   <p className="text-[11px] text-tj-text-muted leading-relaxed font-medium max-w-xl font-sans">
                                     Add 2 True/False and 1 short answer question
-                                    to each chapter tailored to {story.cefrLevel}{' '}
-                                    readers, complete with revealable answers.
+                                    to each chapter tailored to{' '}
+                                    {story.cefrLevel} readers, complete with
+                                    revealable answers.
                                   </p>
                                 </div>
                                 <button
@@ -2646,11 +2715,14 @@ export default function ReaderPanel({
                                   </h4>
                                   <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 leading-relaxed font-medium max-w-xl font-sans">
                                     Congratulations on finishing{' '}
-                                    <strong>{story.title}</strong>! You can
-                                    download this story as a beautifully styled
-                                    EPUB eBook to read offline on your Kindle,
-                                    Apple Books, or other e-readers, complete
-                                    with the bilingual glossary.
+                                    <strong>
+                                      {cleanMarkdownTitle(story.title)}
+                                    </strong>
+                                    ! You can download this story as a
+                                    beautifully styled EPUB eBook to read
+                                    offline on your Kindle, Apple Books, or
+                                    other e-readers, complete with the bilingual
+                                    glossary.
                                   </p>
                                 </div>
                                 <button
@@ -2748,7 +2820,10 @@ export default function ReaderPanel({
                       translate.
                     </span>
                     <span>
-                      {countWords(activeChapter?.content ?? '', story.language)}{' '}
+                      {countWords(
+                        stripMarkdown(activeChapter?.content ?? ''),
+                        story.language,
+                      )}{' '}
                       words
                     </span>
                   </div>
@@ -2922,7 +2997,7 @@ export default function ReaderPanel({
               <p className="text-xs text-tj-text-muted leading-relaxed">
                 Are you absolutely sure you want to delete{' '}
                 <strong className="text-tj-text-main font-bold">
-                  "{story.title}"
+                  "{cleanMarkdownTitle(story.title)}"
                 </strong>
                 ? This action will permanently remove all chapters and review
                 vocabulary from your database and cannot be undone.
