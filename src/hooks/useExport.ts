@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { getLanguageCodeFromName, type Story } from '../types';
+import {
+  getLanguageCodeFromName,
+  hasChapterQuestions,
+  type Story,
+} from '../types';
 import { getStoryCoverUrl } from '../utils/coverUtils';
 import { segmentText } from '../utils/segmenter';
 import { slugify } from '../utils/slugify';
@@ -107,6 +111,31 @@ export function useExport(options: UseExportOptions) {
       textString += `=========================================\n\n`;
       textString += `${ch.content}\n\n`;
 
+      if (hasChapterQuestions(ch.questions) && ch.questions) {
+        const tfItems = ch.questions.trueFalse || [];
+        const saItems = ch.questions.shortAnswer || [];
+        textString += `--- Chapter Questions ---\n`;
+        if (tfItems.length > 0) {
+          textString += `True or False:\n`;
+          tfItems.forEach((q, qIdx) => {
+            textString += `${qIdx + 1}. ${q.statement} (True / False)\n`;
+            if (q.translation) {
+              textString += `   ${q.translation}\n`;
+            }
+          });
+        }
+        if (saItems.length > 0) {
+          textString += `Short Answer:\n`;
+          saItems.forEach((q, qIdx) => {
+            textString += `${tfItems.length + qIdx + 1}. ${q.question}\n`;
+            if (q.translation) {
+              textString += `   ${q.translation}\n`;
+            }
+          });
+        }
+        textString += `\n`;
+      }
+
       if (ch.vocabulary && ch.vocabulary.length > 0) {
         textString += `--- Vocabulary for Review ---\n`;
         ch.vocabulary.forEach((v) => {
@@ -121,6 +150,28 @@ export function useExport(options: UseExportOptions) {
         textString += `\n`;
       }
     });
+
+    const chaptersWithQuestions = (selectedStory.chapters ?? []).filter((ch) =>
+      hasChapterQuestions(ch.questions),
+    );
+    if (chaptersWithQuestions.length > 0) {
+      textString += `\n=========================================\n`;
+      textString += `ANSWER KEY\n`;
+      textString += `=========================================\n\n`;
+      chaptersWithQuestions.forEach((ch) => {
+        if (!ch.questions) return;
+        const tfItems = ch.questions.trueFalse || [];
+        const saItems = ch.questions.shortAnswer || [];
+        textString += `Chapter ${ch.chapterNumber}: ${ch.title}\n`;
+        tfItems.forEach((q, qIdx) => {
+          textString += `  ${qIdx + 1}. ${q.answer ? 'True' : 'False'}${q.explanation ? ` — ${q.explanation}` : ''}\n`;
+        });
+        saItems.forEach((q, qIdx) => {
+          textString += `  ${tfItems.length + qIdx + 1}. Suggested Answer: ${q.suggestedAnswer}\n`;
+        });
+        textString += `\n`;
+      });
+    }
 
     textString += `=========================================\n`;
     textString += `Thank you for reading!\n`;
@@ -223,6 +274,36 @@ export function useExport(options: UseExportOptions) {
           </div>
       `;
 
+      if (hasChapterQuestions(ch.questions) && ch.questions) {
+        const tfItems = ch.questions.trueFalse || [];
+        const saItems = ch.questions.shortAnswer || [];
+        htmlContent += `
+          <div style="background-color: #f8fafc; border-left: 4px solid #004d2c; padding: 12px; border-radius: 4px; font-family: 'Helvetica Neue', Arial, sans-serif; margin-top: 12px;">
+            <h3 style="margin-top: 0; color: #004d2c; font-size: 14px; margin-bottom: 8px;">Chapter Questions</h3>
+        `;
+        if (tfItems.length > 0) {
+          htmlContent += `<p style="font-size: 12px; font-weight: bold; color: #475569; margin: 6px 0 4px 0;">True or False</p><ol style="padding-left: 20px; font-size: 13px; color: #334155; line-height: 1.5; margin: 0;">`;
+          tfItems.forEach((q) => {
+            const transHtml = q.translation
+              ? `<br/><span style="color:#64748b; font-size:12px;">${escapeHtml(q.translation)}</span>`
+              : '';
+            htmlContent += `<li style="margin-bottom: 4px;">${escapeHtml(q.statement)} <span style="color:#64748b;">(True / False)</span>${transHtml}</li>`;
+          });
+          htmlContent += `</ol>`;
+        }
+        if (saItems.length > 0) {
+          htmlContent += `<p style="font-size: 12px; font-weight: bold; color: #475569; margin: 10px 0 4px 0;">Short Answer</p><ol start="${tfItems.length + 1}" style="padding-left: 20px; font-size: 13px; color: #334155; line-height: 1.5; margin: 0;">`;
+          saItems.forEach((q) => {
+            const transHtml = q.translation
+              ? `<br/><span style="color:#64748b; font-size:12px;">${escapeHtml(q.translation)}</span>`
+              : '';
+            htmlContent += `<li style="margin-bottom: 4px;">${escapeHtml(q.question)}${transHtml}</li>`;
+          });
+          htmlContent += `</ol>`;
+        }
+        htmlContent += `</div>`;
+      }
+
       if (ch.vocabulary && ch.vocabulary.length > 0) {
         htmlContent += `
           <div style="background-color: #f0fdf4; border-left: 4px solid #004d2c; padding: 12px; border-radius: 4px; font-family: 'Helvetica Neue', Arial, sans-serif; margin-top: 12px;">
@@ -250,6 +331,30 @@ export function useExport(options: UseExportOptions) {
 
       htmlContent += `</div>`;
     });
+
+    const richChaptersWithQuestions = (selectedStory.chapters ?? []).filter(
+      (ch) => hasChapterQuestions(ch.questions),
+    );
+    if (richChaptersWithQuestions.length > 0) {
+      htmlContent += `
+        <div style="margin-top: 24px; padding: 16px; background-color: #f8fafc; border-left: 4px solid #004d2c; border-radius: 4px; font-family: 'Helvetica Neue', Arial, sans-serif;">
+          <h2 style="margin: 0 0 12px 0; color: #004d2c; font-size: 18px;">Answer Key</h2>
+      `;
+      richChaptersWithQuestions.forEach((ch) => {
+        if (!ch.questions) return;
+        const tfItems = ch.questions.trueFalse || [];
+        const saItems = ch.questions.shortAnswer || [];
+        htmlContent += `<h3 style="margin: 12px 0 6px 0; font-size: 14px; color: #1e293b;">Chapter ${ch.chapterNumber}: ${escapeHtml(ch.title)}</h3><ul style="padding-left: 20px; font-size: 13px; color: #334155; line-height: 1.5; margin: 0;">`;
+        tfItems.forEach((q, qIdx) => {
+          htmlContent += `<li style="margin-bottom: 4px;"><strong>${qIdx + 1}. ${q.answer ? 'True' : 'False'}</strong>${q.explanation ? ` — ${escapeHtml(q.explanation)}` : ''}</li>`;
+        });
+        saItems.forEach((q, qIdx) => {
+          htmlContent += `<li style="margin-bottom: 4px;"><strong>${tfItems.length + qIdx + 1}. Suggested Answer:</strong> ${escapeHtml(q.suggestedAnswer)}</li>`;
+        });
+        htmlContent += `</ul>`;
+      });
+      htmlContent += `</div>`;
+    }
 
     htmlContent += `
       <div style="margin-top: 24px; padding-top: 24px; border-top: 2px solid #cbd5e1;">

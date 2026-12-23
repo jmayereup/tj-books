@@ -33,6 +33,7 @@ import {
   getAverageRating,
   getLanguageCodeFromName,
   getLineHeightMultiplier,
+  hasChapterQuestions,
   type HighlightColor,
   type ReaderLineSpacing,
   type Story,
@@ -58,6 +59,7 @@ import StoryBookCover from './library/StoryBookCover';
 import BilingualSwapNotification from './reader/BilingualSwapNotification';
 import ChapterEditForm from './reader/ChapterEditForm';
 import ChapterNavigationBar from './reader/ChapterNavigationBar';
+import ChapterQuestions from './reader/ChapterQuestions';
 import ChapterSidebar from './reader/ChapterSidebar';
 import FloatingMediaControls from './reader/FloatingMediaControls';
 import HighlightToolbar from './reader/HighlightToolbar';
@@ -182,6 +184,11 @@ interface ReaderPanelProps {
     translationLanguage?: string,
     forceRegenerate?: boolean,
   ) => Promise<void>;
+  onGenerateQuestions?: (
+    story: Story,
+    modelId?: string,
+    forceRegenerate?: boolean,
+  ) => Promise<void>;
   onSaveStory?: (story?: Story) => Promise<any>;
   onGenerateCover?: (
     storyId: string,
@@ -233,6 +240,7 @@ export default function ReaderPanel({
   onDownloadEpub,
   isAutoGenerationPaused = false,
   onGenerateGlossary,
+  onGenerateQuestions,
   onSaveStory,
   onGenerateCover,
   onChapterFinished,
@@ -348,6 +356,16 @@ export default function ReaderPanel({
   const activeChapter: Chapter | undefined = (story.chapters ?? [])[
     activeChapterIndex
   ];
+  const hasActiveChapterQuestions = hasChapterQuestions(
+    activeChapter?.questions,
+  );
+  const hasChaptersLackingQuestions = useMemo(
+    () =>
+      (story.chapters ?? []).some(
+        (ch) => Boolean(ch.content?.trim()) && !hasChapterQuestions(ch.questions),
+      ),
+    [story.chapters],
+  );
 
   const [selectedWordRange, setSelectedWordRange] = useState<
     [number, number] | null
@@ -1841,6 +1859,7 @@ export default function ReaderPanel({
             setMaintenanceSubTab('audits');
           }}
           onGenerateGlossary={onGenerateGlossary}
+          onGenerateQuestions={onGenerateQuestions}
           onStoryUpdated={onStoryUpdated}
           onGenerateCover={onGenerateCover}
           highlights={highlights}
@@ -2510,6 +2529,9 @@ export default function ReaderPanel({
                         (story.chapters ?? []).some(
                           (ch) => !ch.vocabulary || ch.vocabulary.length === 0,
                         )) ||
+                        (onGenerateQuestions &&
+                          (isCreator || isAdmin) &&
+                          hasChaptersLackingQuestions) ||
                         (activeChapterIndex ===
                           (story.chapters?.length ?? 0) - 1 &&
                           onDownloadEpub)) && (
@@ -2585,6 +2607,33 @@ export default function ReaderPanel({
                               </div>
                             )}
 
+                          {/* Generate Chapter Questions callout — shown when chapters lack comprehension questions */}
+                          {onGenerateQuestions &&
+                            (isCreator || isAdmin) &&
+                            hasChaptersLackingQuestions && (
+                              <div className="p-4 bg-tj-bg-recessed border border-tj-border-main rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+                                <div className="space-y-1">
+                                  <h4 className="text-xs font-bold text-tj-text-main flex items-center gap-1.5 uppercase tracking-wider">
+                                    <Sparkles className="w-4 h-4 text-tj-primary" />
+                                    Generate Chapter Questions
+                                  </h4>
+                                  <p className="text-[11px] text-tj-text-muted leading-relaxed font-medium max-w-xl font-sans">
+                                    Add 2 True/False and 1 short answer question
+                                    to each chapter tailored to {story.cefrLevel}{' '}
+                                    readers, complete with revealable answers.
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => onGenerateQuestions(story)}
+                                  className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4.5 py-2.5 bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-98 shrink-0 font-sans border-0"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span>Generate Questions</span>
+                                </button>
+                              </div>
+                            )}
+
                           {/* Download eBook callout */}
                           {activeChapterIndex ===
                             (story.chapters?.length ?? 0) - 1 &&
@@ -2619,12 +2668,13 @@ export default function ReaderPanel({
                   </>
                 )}
 
-                {/* Chapter Navigation Buttons (above glossary) */}
+                {/* Chapter Navigation Buttons (above questions/glossary) */}
                 {!isZenMode &&
                   !isEditing &&
                   activeChapter &&
-                  activeChapter.vocabulary &&
-                  activeChapter.vocabulary.length > 0 && (
+                  ((activeChapter.vocabulary &&
+                    activeChapter.vocabulary.length > 0) ||
+                    hasActiveChapterQuestions) && (
                     <div className="mt-8">
                       <ChapterNavigationBar
                         story={story}
@@ -2639,6 +2689,23 @@ export default function ReaderPanel({
                       />
                     </div>
                   )}
+
+                {/* Graded-reader end-of-chapter comprehension questions */}
+                {activeChapter && !isEditing && (
+                  <ChapterQuestions
+                    questions={activeChapter.questions}
+                    chapterNumber={activeChapter.chapterNumber}
+                    language={story.language}
+                    cefrLevel={story.cefrLevel}
+                    showBilingual={isBilingualStory && showBilingual}
+                    handlePlayWord={handlePlayWord}
+                    fontSize={fontSize}
+                    isZenMode={isZenMode}
+                    activeChapterIndex={activeChapterIndex}
+                    onSelectChapter={onSelectChapter}
+                    totalChapters={story.chapters?.length ?? 0}
+                  />
+                )}
 
                 {/* Dynamic glossary extracted terms */}
                 {activeChapter && !isEditing && (

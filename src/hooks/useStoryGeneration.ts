@@ -27,7 +27,13 @@ import { createStory, dbService } from '../services/db';
 import { saveStory as saveStoryToOffline } from '../services/storage/offlineStorage';
 import type { IUser } from '../services/types';
 import { useUIStore } from '../store/uiStore';
-import type { Chapter, GenerationLimitData, Story } from '../types';
+import {
+  type Chapter,
+  type ChapterQuestions,
+  type GenerationLimitData,
+  hasChapterQuestions,
+  type Story,
+} from '../types';
 import {
   calculateChapterCreditCost,
   calculateInitialCreditEstimate,
@@ -79,6 +85,8 @@ export interface StoryConfig {
   sourceStoryId?: string;
   editionGroupId?: string;
 }
+
+export type ConvertStoryResult = 'started' | 'existing' | 'failed';
 
 export interface ConvertBookConfig {
   language: string;
@@ -143,6 +151,7 @@ export interface GenerationOptions {
     isNewStory: boolean,
     isCompleted: boolean,
     requestedCoverModel?: string,
+    openInReader?: boolean,
   ) => void;
   /** Currently open story (needed for next-chapter / auto-generate). */
   selectedStory: Story | null;
@@ -173,12 +182,16 @@ export interface UseStoryGenerationReturn {
   glossaryLogs: string[];
   glossaryStatus: string;
   glossaryError: string | null;
+  isGeneratingQuestions: boolean;
+  questionsLogs: string[];
+  questionsStatus: string;
+  questionsError: string | null;
   handleInitiateStory: (config: StoryConfig) => Promise<void>;
   handleImportTextStory: (config: ImportTextConfig) => Promise<void>;
   handleConvertStory: (
     sourceStory: Story,
     config: ConvertBookConfig,
-  ) => Promise<void>;
+  ) => Promise<ConvertStoryResult>;
   handleContinueConversion: (targetStory: Story) => Promise<void>;
   handleGenerateNextChapter: (chapterGuidance?: string) => Promise<void>;
   handleRegenerateChapter: (
@@ -193,6 +206,13 @@ export interface UseStoryGenerationReturn {
     forceRegenerate?: boolean,
     targetChapterNumber?: number,
   ) => Promise<void>;
+  handleGenerateQuestions: (
+    story: Story,
+    modelId?: string,
+    forceRegenerate?: boolean,
+    targetChapterNumber?: number,
+  ) => Promise<void>;
+  handleCancelQuestions: () => void;
   handleCancelGeneration: () => void;
 }
 
@@ -216,7 +236,41 @@ interface ServerStoryJobSnapshot {
 
 const JOB_POLL_INTERVAL_MS = 2500;
 
+const sanitizeQuestions = (
+  raw?: Partial<ChapterQuestions> | null,
+): ChapterQuestions | undefined => {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const trueFalse = Array.isArray(raw.trueFalse)
+    ? raw.trueFalse
+        .map((item) => ({
+          statement: String(item?.statement ?? '').trim(),
+          answer: Boolean(item?.answer),
+          ...(item?.explanation?.trim()
+            ? { explanation: item.explanation.trim() }
+            : {}),
+          ...(item?.translation?.trim()
+            ? { translation: item.translation.trim() }
+            : {}),
+        }))
+        .filter((item) => item.statement.length > 0)
+    : [];
+  const shortAnswer = Array.isArray(raw.shortAnswer)
+    ? raw.shortAnswer
+        .map((item) => ({
+          question: String(item?.question ?? '').trim(),
+          suggestedAnswer: String(item?.suggestedAnswer ?? '').trim(),
+          ...(item?.translation?.trim()
+            ? { translation: item.translation.trim() }
+            : {}),
+        }))
+        .filter((item) => item.question.length > 0)
+    : [];
+  if (trueFalse.length === 0 && shortAnswer.length === 0) return undefined;
+  return { trueFalse, shortAnswer };
+};
+
 const sanitizeChapter = (ch: Partial<Chapter>): Chapter => {
+  const questions = sanitizeQuestions(ch.questions);
   return {
     chapterNumber: ch.chapterNumber ?? 1,
     title: ch.title || `Chapter ${ch.chapterNumber ?? 1}`,
@@ -229,6 +283,7 @@ const sanitizeChapter = (ch: Partial<Chapter>): Chapter => {
       transliteration: v?.transliteration || '',
     })),
     summary: ch.summary || '',
+    ...(questions ? { questions } : {}),
   };
 };
 
@@ -272,9 +327,14 @@ export const useStoryGeneration = (
   const [glossaryStatus, setGlossaryStatus] = useState<string>('');
   const [glossaryLogs, setGlossaryLogs] = useState<string[]>([]);
   const [glossaryError, setGlossaryError] = useState<string | null>(null);
+  const [isGeneratingQuestions, setIsGeneratingQuestions] = useState(false);
+  const [questionsStatus, setQuestionsStatus] = useState<string>('');
+  const [questionsLogs, setQuestionsLogs] = useState<string[]>([]);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const glossaryAbortControllerRef = useRef<AbortController | null>(null);
+  const questionsAbortControllerRef = useRef<AbortController | null>(null);
   const pollAbortControllerRef = useRef<AbortController | null>(null);
   const activeJobStoryIdRef = useRef<string | null>(null);
 
@@ -285,6 +345,7 @@ export const useStoryGeneration = (
     return () => {
       abortControllerRef.current?.abort();
       glossaryAbortControllerRef.current?.abort();
+      questionsAbortControllerRef.current?.abort();
       pollAbortControllerRef.current?.abort();
     };
   }, []);
@@ -357,6 +418,7 @@ export const useStoryGeneration = (
               !wasCreated && hasNotifiedCreated,
               jobFinished,
               requestedCoverModel,
+              mode !== 'convert',
             );
           }
           return;
@@ -1064,10 +1126,10 @@ export const useStoryGeneration = (
   const handleConvertStory = async (
     sourceStory: Story,
     config: ConvertBookConfig,
-  ): Promise<void> => {
+  ): Promise<ConvertStoryResult> => {
     if (!currentUser) {
       onLoginRequired();
-      return;
+      return 'failed';
     }
 
     if (
@@ -1081,7 +1143,7 @@ export const useStoryGeneration = (
         'Only public, unrestricted library books can be converted.',
         'warning',
       );
-      return;
+      return 'failed';
     }
 
     const sourceChaptersCount =
@@ -1092,7 +1154,7 @@ export const useStoryGeneration = (
         'This book has no written chapters to convert yet.',
         'warning',
       );
-      return;
+      return 'failed';
     }
 
     const isAdmin = currentUser?.isAdmin === true;
@@ -1104,7 +1166,7 @@ export const useStoryGeneration = (
     );
     if (denied) {
       showAlert(denied.title, denied.message, 'warning');
-      return;
+      return 'failed';
     }
 
     const hasUnlimitedAccess = canCreateNewBooks(
@@ -1198,7 +1260,7 @@ export const useStoryGeneration = (
           (await dbService.fetchStory(startData.storyId).catch(() => null)) ||
           (startData.story as Story | undefined);
         if (existingStory) {
-          onConversionSynced?.(existingStory, true, true);
+          onConversionSynced?.(existingStory, true, true, undefined, true);
         }
         showAlert(
           'Edition Already Exists',
@@ -1209,7 +1271,7 @@ export const useStoryGeneration = (
         setActiveJobMode(null);
         setGenerationStatus('');
         setGenerationLogs([]);
-        return;
+        return 'existing';
       }
 
       const resolvedStoryId: string | undefined =
@@ -1256,7 +1318,7 @@ export const useStoryGeneration = (
             titleOverride: sourceStory.title,
           });
 
-      await observeServerJob({
+      void observeServerJob({
         storyId: resolvedStoryId,
         mode: 'convert',
         baseStory,
@@ -1264,6 +1326,7 @@ export const useStoryGeneration = (
         isNewStory: true,
         requestedCoverModel: resolvedCoverModel,
       });
+      return 'started';
     } catch (err: unknown) {
       const e = err as { name?: string; message?: string };
       if (e.name !== 'AbortError') {
@@ -1277,6 +1340,7 @@ export const useStoryGeneration = (
       setActiveJobMode(null);
       setGenerationStatus('');
       setGenerationLogs([]);
+      return 'failed';
     }
   };
 
@@ -2121,6 +2185,251 @@ export const useStoryGeneration = (
     }
   };
 
+  const handleCancelQuestions = () => {
+    questionsAbortControllerRef.current?.abort();
+    questionsAbortControllerRef.current = null;
+    setIsGeneratingQuestions(false);
+    setQuestionsStatus('');
+    setQuestionsLogs([]);
+    setQuestionsError(null);
+  };
+
+  // ---------------------------------------------------------------------------
+  // Generate graded-reader comprehension questions for chapters
+  // ---------------------------------------------------------------------------
+
+  const handleGenerateQuestions = async (
+    story: Story,
+    modelId?: string,
+    forceRegenerate: boolean = false,
+    targetChapterNumber?: number,
+  ): Promise<void> => {
+    if (!currentUser) {
+      showAlert('Authentication Required', 'Please log in first.', 'warning');
+      return;
+    }
+
+    const chapters = story.chapters ?? [];
+    let chaptersNeedingQuestions: Chapter[] = [];
+
+    if (typeof targetChapterNumber === 'number') {
+      chaptersNeedingQuestions = chapters.filter(
+        (ch) =>
+          ch.chapterNumber === targetChapterNumber &&
+          Boolean(ch.content?.trim()),
+      );
+    } else if (forceRegenerate) {
+      chaptersNeedingQuestions = chapters.filter((ch) =>
+        Boolean(ch.content?.trim()),
+      );
+    } else {
+      chaptersNeedingQuestions = chapters.filter(
+        (ch) => Boolean(ch.content?.trim()) && !hasChapterQuestions(ch.questions),
+      );
+    }
+
+    if (chaptersNeedingQuestions.length === 0) {
+      showAlert(
+        'Questions Up To Date',
+        'All selected chapters already have comprehension questions.',
+        'info',
+      );
+      return;
+    }
+
+    setIsGeneratingQuestions(true);
+    setQuestionsError(null);
+    setQuestionsLogs([
+      `Generating comprehension questions for ${chaptersNeedingQuestions.length} chapter(s)...`,
+    ]);
+
+    questionsAbortControllerRef.current?.abort();
+    questionsAbortControllerRef.current = new AbortController();
+    const signal = questionsAbortControllerRef.current.signal;
+    const headers = buildApiHeaders(customOpenRouterKey);
+
+    try {
+      const updatedChapters = [...chapters];
+      const targetModel =
+        modelId ||
+        useUIStore.getState().defaultGlossaryModel ||
+        '~z-ai/glm-flash-latest';
+      const isBilingualLevel =
+        story.cefrLevel === 'Pre-A1' || story.cefrLevel === 'A1';
+      const targetTransLang = isBilingualLevel
+        ? story.translationLanguage ||
+          useUIStore.getState().translationTargetLanguage ||
+          'English'
+        : undefined;
+
+      let completedCount = 0;
+
+      if (chaptersNeedingQuestions.length === 1) {
+        const ch = chaptersNeedingQuestions[0];
+        setQuestionsStatus(
+          `Generating questions for Chapter ${ch.chapterNumber}...`,
+        );
+
+        const res = await fetch('/api/stories/generate-questions', {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({
+            storyId: story.id,
+            chapterNumber: ch.chapterNumber,
+            title: ch.title,
+            content: ch.content,
+            language: story.language,
+            cefrLevel: story.cefrLevel,
+            genre: story.genre,
+            translationLanguage: targetTransLang,
+            userId: currentUser?.uid,
+            userEmail: currentUser?.email,
+            model: targetModel,
+          }),
+        });
+
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => ({}));
+          throw new Error(
+            errorData.error ||
+              `Questions request for Chapter ${ch.chapterNumber} failed with status ${res.status}`,
+          );
+        }
+
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+
+        const sanitized = sanitizeQuestions(data.questions);
+        if (sanitized) {
+          const chIdx = updatedChapters.findIndex(
+            (c) => c.chapterNumber === ch.chapterNumber,
+          );
+          if (chIdx !== -1) {
+            updatedChapters[chIdx] = {
+              ...updatedChapters[chIdx],
+              questions: sanitized,
+            };
+          }
+          completedCount = 1;
+          setQuestionsLogs((prev) => [
+            ...prev,
+            `Questions generated for Chapter ${ch.chapterNumber} (${sanitized.trueFalse.length} T/F, ${sanitized.shortAnswer.length} SA).`,
+          ]);
+        }
+      } else {
+        const CHUNK_SIZE = 8;
+        for (let i = 0; i < chaptersNeedingQuestions.length; i += CHUNK_SIZE) {
+          const chunk = chaptersNeedingQuestions.slice(i, i + CHUNK_SIZE);
+          const startCh = chunk[0].chapterNumber;
+          const endCh = chunk[chunk.length - 1].chapterNumber;
+          const rangeLabel =
+            startCh === endCh
+              ? `Chapter ${startCh}`
+              : `Chapters ${startCh}–${endCh}`;
+
+          setQuestionsStatus(`Generating questions for ${rangeLabel}...`);
+
+          const res = await fetch('/api/stories/generate-questions', {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            signal,
+            body: JSON.stringify({
+              storyId: story.id,
+              chapters: chunk.map((ch) => ({
+                chapterNumber: ch.chapterNumber,
+                title: ch.title,
+                content: ch.content,
+              })),
+              language: story.language,
+              cefrLevel: story.cefrLevel,
+              genre: story.genre,
+              translationLanguage: targetTransLang,
+              userId: currentUser?.uid,
+              userEmail: currentUser?.email,
+              model: targetModel,
+            }),
+          });
+
+          if (!res.ok) {
+            const errorData = await res.json().catch(() => ({}));
+            throw new Error(
+              errorData.error ||
+                `Batch questions request failed with status ${res.status}`,
+            );
+          }
+
+          const data = await res.json();
+          if (data.error) throw new Error(data.error);
+
+          const chapterQuestionsMap = data.chapterQuestions || {};
+          for (const ch of chunk) {
+            const sanitized = sanitizeQuestions(
+              chapterQuestionsMap[ch.chapterNumber],
+            );
+            if (sanitized) {
+              const chIdx = updatedChapters.findIndex(
+                (c) => c.chapterNumber === ch.chapterNumber,
+              );
+              if (chIdx !== -1) {
+                updatedChapters[chIdx] = {
+                  ...updatedChapters[chIdx],
+                  questions: sanitized,
+                };
+              }
+              completedCount++;
+              setQuestionsLogs((prev) => [
+                ...prev,
+                `Questions generated for Chapter ${ch.chapterNumber} (${sanitized.trueFalse.length} T/F, ${sanitized.shortAnswer.length} SA).`,
+              ]);
+            } else {
+              setQuestionsLogs((prev) => [
+                ...prev,
+                `[Warning] No questions returned for Chapter ${ch.chapterNumber}.`,
+              ]);
+            }
+          }
+        }
+      }
+
+      onStoryUpdated({
+        ...story,
+        chapters: [...updatedChapters],
+        isUnsaved: true,
+      });
+
+      setIsGeneratingQuestions(false);
+      setQuestionsStatus('');
+      setQuestionsLogs([]);
+      setQuestionsError(null);
+
+      showAlert(
+        'Questions Complete',
+        `Comprehension questions have been generated for ${completedCount} chapter(s).`,
+        'info',
+      );
+    } catch (err: unknown) {
+      const e = err as { name?: string; message?: string };
+      if (e.name === 'AbortError') {
+        showAlert(
+          'Generation Canceled',
+          'Question generation was canceled by user.',
+          'info',
+        );
+        setIsGeneratingQuestions(false);
+        setQuestionsStatus('');
+        setQuestionsLogs([]);
+        setQuestionsError(null);
+      } else {
+        setQuestionsError(
+          e.message || 'An error occurred while generating chapter questions.',
+        );
+      }
+    } finally {
+      questionsAbortControllerRef.current = null;
+    }
+  };
+
   return {
     isGenerating,
     isAutoGenerating,
@@ -2132,6 +2441,10 @@ export const useStoryGeneration = (
     glossaryStatus,
     glossaryLogs,
     glossaryError,
+    isGeneratingQuestions,
+    questionsStatus,
+    questionsLogs,
+    questionsError,
     handleInitiateStory,
     handleImportTextStory,
     handleConvertStory,
@@ -2140,6 +2453,8 @@ export const useStoryGeneration = (
     handleRegenerateChapter,
     handleAutoGenerateRemaining,
     handleGenerateGlossary,
+    handleGenerateQuestions,
+    handleCancelQuestions,
     handleCancelGeneration,
   };
 };

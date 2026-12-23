@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useState } from 'react';
 
 interface ChapterGenerationToastProps {
   isGenerating: boolean;
@@ -19,6 +20,19 @@ export default function ChapterGenerationToast({
   handleCancelGeneration,
 }: ChapterGenerationToastProps) {
   const isActive = isGenerating || isAutoGenerating;
+  const [isDismissed, setIsDismissed] = useState(false);
+
+  useEffect(() => {
+    if (!isActive) {
+      setIsDismissed(false);
+    }
+  }, [isActive]);
+
+  useEffect(() => {
+    if (activeJobMode) {
+      setIsDismissed(false);
+    }
+  }, [activeJobMode]);
 
   // Dynamically determine the header title based on status/type
   const getHeaderTitle = () => {
@@ -45,7 +59,7 @@ export default function ChapterGenerationToast({
 
   return (
     <AnimatePresence>
-      {isActive && (
+      {isActive && !isDismissed && (
         <motion.div
           initial={{ opacity: 0, y: 50, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -70,9 +84,10 @@ export default function ChapterGenerationToast({
             </div>
             <button
               type="button"
-              onClick={handleCancelGeneration}
+              onClick={() => setIsDismissed(true)}
               className="p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full cursor-pointer transition-colors"
-              title="Cancel generation"
+              title="Dismiss (continues in background)"
+              aria-label="Dismiss progress box"
             >
               <X className="w-4 h-4" />
             </button>
@@ -91,10 +106,20 @@ export default function ChapterGenerationToast({
             </div>
           )}
 
-          {/* Action text */}
-          <p className="text-[10px] text-tj-text-muted italic select-none">
-            Writing continues on the server even if you navigate away or close this tab.
-          </p>
+          {/* Footer: background notice + explicit cancel */}
+          <div className="flex items-center justify-between gap-3 pt-0.5">
+            <p className="text-[10px] text-tj-text-muted italic select-none leading-snug">
+              Continues on the server if you dismiss this box or leave the page.
+            </p>
+            <button
+              type="button"
+              onClick={handleCancelGeneration}
+              className="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-[11px] font-semibold shrink-0 cursor-pointer transition-colors"
+              title="Cancel generation"
+            >
+              Cancel
+            </button>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

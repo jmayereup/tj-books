@@ -92,6 +92,11 @@ interface ReaderPageProps {
     translationLanguage?: string,
     forceRegenerate?: boolean,
   ) => Promise<void>;
+  handleGenerateQuestions?: (
+    story: Story,
+    modelId?: string,
+    forceRegenerate?: boolean,
+  ) => Promise<void>;
   onSaveStory: (story?: Story) => Promise<any>;
   onGenerateCover?: (
     storyId: string,
@@ -161,6 +166,7 @@ export default function ReaderPage({
   isZenMode,
   setIsZenMode,
   handleGenerateGlossary,
+  handleGenerateQuestions,
   onSaveStory,
   onGenerateCover,
   onChapterFinished,
@@ -463,6 +469,7 @@ export default function ReaderPage({
         isZenMode={isZenMode}
         onToggleZen={setIsZenMode}
         onGenerateGlossary={handleGenerateGlossary}
+        onGenerateQuestions={handleGenerateQuestions}
         onSaveStory={onSaveStory}
         onGenerateCover={onGenerateCover}
         onChapterFinished={onChapterFinished}

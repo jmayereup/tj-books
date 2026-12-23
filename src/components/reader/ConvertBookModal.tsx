@@ -15,7 +15,10 @@ import {
   DEFAULT_CONVERSION_MODEL,
   FREE_DAILY_CONVERSION_CHAPTER_LIMIT,
 } from '../../constants/models';
-import type { ConvertBookConfig } from '../../hooks/useStoryGeneration';
+import type {
+  ConvertBookConfig,
+  ConvertStoryResult,
+} from '../../hooks/useStoryGeneration';
 import type { IUser } from '../../services/types';
 import { useUIStore } from '../../store/uiStore';
 import {
@@ -51,7 +54,10 @@ interface ConvertBookModalProps {
   currentUser: IUser | null;
   isPaid: boolean;
   generationLimitData: GenerationLimitData;
-  onConvert: (sourceStory: Story, config: ConvertBookConfig) => Promise<void>;
+  onConvert: (
+    sourceStory: Story,
+    config: ConvertBookConfig,
+  ) => Promise<ConvertStoryResult>;
   onOpenExistingStory: (story: Story) => void;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
   onOpenSettings?: () => void;
@@ -320,7 +326,7 @@ export default function ConvertBookModal({
         : DEFAULT_CONVERSION_MODEL;
       const thinkingSupport = getModelThinkingSupport(resolvedModel);
 
-      await onConvert(sourceStory, {
+      const result = await onConvert(sourceStory, {
         language: targetLanguageName,
         cefrLevel: targetCefrLevel,
         translationLanguage: isBilingual ? translationLang : undefined,
@@ -353,7 +359,9 @@ export default function ConvertBookModal({
             ? temperature
             : undefined,
       });
-      onClose();
+      if (result === 'started' || result === 'existing') {
+        onClose();
+      }
     } finally {
       setIsSubmitting(false);
     }

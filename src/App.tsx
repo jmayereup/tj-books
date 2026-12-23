@@ -19,6 +19,7 @@ import CookieConsent from './components/app/CookieConsent';
 import FloatingFooter from './components/app/FloatingFooter';
 import GlossaryGenerationToast from './components/app/GlossaryGenerationToast';
 import InstructionFloatingBox from './components/app/InstructionFloatingBox';
+import QuestionsGenerationToast from './components/app/QuestionsGenerationToast';
 import SettingsModal from './components/app/SettingsModal';
 import StreakCelebrationModal from './components/app/StreakCelebrationModal';
 import UnsavedChangesModal from './components/app/UnsavedChangesModal';
@@ -33,7 +34,10 @@ import { useExport } from './hooks/useExport';
 import { useFilters } from './hooks/useFilters';
 import { useLibrary } from './hooks/useLibrary';
 import { useNotifications } from './hooks/useNotifications';
-import { useStoryGeneration } from './hooks/useStoryGeneration';
+import {
+  type ConvertBookConfig,
+  useStoryGeneration,
+} from './hooks/useStoryGeneration';
 import { useStreak } from './hooks/useStreak';
 import { useUrlRouting } from './hooks/useUrlRouting';
 import { useUserData } from './hooks/useUserData';
@@ -486,8 +490,9 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     isNewStory: boolean,
     _isCompleted: boolean,
     _requestedCoverModel?: string,
+    openInReader: boolean = true,
   ) => {
-    if (isNewStory) {
+    if (isNewStory && openInReader) {
       setSelectedStory(story);
       setActiveChapterIdx(0);
       setActiveTab('browse');
@@ -513,6 +518,10 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     glossaryStatus,
     glossaryLogs,
     glossaryError,
+    isGeneratingQuestions,
+    questionsStatus,
+    questionsLogs,
+    questionsError,
     handleInitiateStory,
     handleImportTextStory,
     handleConvertStory,
@@ -521,6 +530,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     handleRegenerateChapter,
     handleAutoGenerateRemaining,
     handleGenerateGlossary,
+    handleGenerateQuestions,
+    handleCancelQuestions,
     handleCancelGeneration,
   } = useStoryGeneration({
     currentUser,
@@ -569,6 +580,19 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       setSelectedStory(null);
       setActiveTab(tab);
     }
+  };
+
+  const handleStartConvertStory = async (
+    sourceStory: Story,
+    config: ConvertBookConfig,
+  ) => {
+    const result = await handleConvertStory(sourceStory, config);
+    if (result === 'started') {
+      setConvertModalStory(null);
+      setIsZenMode(false);
+      handleRequestTabChange('browse');
+    }
+    return result;
   };
 
   const handleRequestClearStory = () => {
@@ -1306,6 +1330,21 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
           onDismiss={handleCancelGeneration}
         />
 
+        {/* Chapter Questions Generation Non-Blocking Toast */}
+        <QuestionsGenerationToast
+          isGeneratingQuestions={isGeneratingQuestions}
+          questionsLogs={questionsLogs}
+          questionsStatus={questionsStatus}
+          handleCancelQuestions={handleCancelQuestions}
+          questionsError={questionsError}
+          onRetry={(modelId) => {
+            if (selectedStory) {
+              handleGenerateQuestions(selectedStory, modelId);
+            }
+          }}
+          onDismiss={handleCancelQuestions}
+        />
+
         <AnimatePresence mode="wait">
           <Suspense
             fallback={
@@ -1381,6 +1420,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   isZenMode={isZenMode}
                   setIsZenMode={setIsZenMode}
                   handleGenerateGlossary={handleGenerateGlossary}
+                  handleGenerateQuestions={handleGenerateQuestions}
                   onGenerateCover={handleGenerateCover}
                   onSaveStory={handleSaveUnsavedStory}
                   onChapterFinished={handleChapterFinished}
@@ -1686,7 +1726,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         currentUser={currentUser}
         isPaid={isPaid}
         generationLimitData={generationLimitData}
-        onConvert={handleConvertStory}
+        onConvert={handleStartConvertStory}
         onOpenExistingStory={(story) => {
           setConvertModalStory(null);
           void handleSelectStory(story);

@@ -14,7 +14,9 @@ import { useUIStore } from '../../store/uiStore';
 // Firestore import removed to operate in-memory
 import {
   type Chapter,
+  type ChapterQuestions,
   getLineHeightMultiplier,
+  hasChapterQuestions,
   type Story,
   SUPPORTED_LANGUAGES,
   type VocabularyTerm,
@@ -55,10 +57,17 @@ export default function ChapterEditForm({
   const [editTitle, setEditTitle] = useState<string>('');
   const [editContent, setEditContent] = useState<string>('');
   const [editVocabulary, setEditVocabulary] = useState<VocabularyTerm[]>([]);
+  const [editQuestions, setEditQuestions] = useState<ChapterQuestions>({
+    trueFalse: [],
+    shortAnswer: [],
+  });
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isGeneratingGlossary, setIsGeneratingGlossary] =
     useState<boolean>(false);
   const [glossaryError, setGlossaryError] = useState<string | null>(null);
+  const [isGeneratingQuestions, setIsGeneratingQuestions] =
+    useState<boolean>(false);
+  const [questionsError, setQuestionsError] = useState<string | null>(null);
   const { translationTargetLanguage, defaultStoryModel, readerLineSpacing } =
     useUIStore();
   const isThai = (story.language || '').toLowerCase().includes('thai');
@@ -99,7 +108,94 @@ export default function ChapterEditForm({
     setEditTitle(activeChapter.title);
     setEditContent(activeChapter.content);
     setEditVocabulary(activeChapter.vocabulary || []);
+    setEditQuestions({
+      trueFalse: (activeChapter.questions?.trueFalse || []).map((tf) => ({
+        ...tf,
+      })),
+      shortAnswer: (activeChapter.questions?.shortAnswer || []).map((sa) => ({
+        ...sa,
+      })),
+    });
+    setQuestionsError(null);
   }, [activeChapter, story.title, story.description]);
+
+  const isBilingualLevel =
+    story.cefrLevel === 'Pre-A1' || story.cefrLevel === 'A1';
+
+  const handleGenerateQuestionsFromContent = async (modelId?: string) => {
+    if (!editContent.trim()) {
+      if (onShowAlert) {
+        onShowAlert(
+          'Empty Content',
+          'Please enter some chapter content first before generating questions.',
+          'warning',
+        );
+      } else {
+        alert('Please enter some chapter content first.');
+      }
+      return;
+    }
+
+    setIsGeneratingQuestions(true);
+    setQuestionsError(null);
+    try {
+      const headers = buildApiHeaders(customOpenRouterKey);
+      const activeModel =
+        modelId ||
+        useUIStore.getState().defaultGlossaryModel ||
+        '~z-ai/glm-flash-latest';
+
+      const response = await fetch('/api/stories/generate-questions', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chapterNumber: activeChapter.chapterNumber,
+          title: editTitle.trim() || activeChapter.title,
+          content: editContent.trim(),
+          language: story.language,
+          cefrLevel: story.cefrLevel,
+          genre: story.genre,
+          translationLanguage: isBilingualLevel
+            ? story.translationLanguage ||
+              useUIStore.getState().translationTargetLanguage ||
+              'English'
+            : undefined,
+          model: activeModel,
+          userId: currentUser?.uid,
+          userEmail: currentUser?.email,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(
+          errorData.error ||
+            `Failed to generate questions (status ${response.status}).`,
+        );
+      }
+
+      const data = await response.json();
+      if (data.error) throw new Error(data.error);
+      if (data.questions) {
+        setEditQuestions({
+          trueFalse: Array.isArray(data.questions.trueFalse)
+            ? data.questions.trueFalse
+            : [],
+          shortAnswer: Array.isArray(data.questions.shortAnswer)
+            ? data.questions.shortAnswer
+            : [],
+        });
+        setQuestionsError(null);
+      }
+    } catch (err: any) {
+      console.error(err);
+      setQuestionsError(
+        err.message || 'An error occurred while generating questions.',
+      );
+    } finally {
+      setIsGeneratingQuestions(false);
+    }
+  };
 
   const handleGenerateGlossaryFromContent = async (
     modelId?: string,
@@ -198,11 +294,40 @@ export default function ChapterEditForm({
 
     setIsSaving(true);
     try {
+      const cleanedTrueFalse = editQuestions.trueFalse
+        .map((tf) => ({
+          statement: tf.statement.trim(),
+          answer: Boolean(tf.answer),
+          ...(tf.explanation?.trim()
+            ? { explanation: tf.explanation.trim() }
+            : {}),
+          ...(tf.translation?.trim()
+            ? { translation: tf.translation.trim() }
+            : {}),
+        }))
+        .filter((tf) => tf.statement.length > 0);
+      const cleanedShortAnswer = editQuestions.shortAnswer
+        .map((sa) => ({
+          question: sa.question.trim(),
+          suggestedAnswer: sa.suggestedAnswer.trim(),
+          ...(sa.translation?.trim()
+            ? { translation: sa.translation.trim() }
+            : {}),
+        }))
+        .filter((sa) => sa.question.length > 0);
+      const cleanedQuestions: ChapterQuestions = {
+        trueFalse: cleanedTrueFalse,
+        shortAnswer: cleanedShortAnswer,
+      };
+
       const updatedChapter: Chapter = {
         ...activeChapter,
         title: editTitle.trim(),
         content: editContent.trim(),
         vocabulary: editVocabulary,
+        questions: hasChapterQuestions(cleanedQuestions)
+          ? cleanedQuestions
+          : undefined,
       };
       const updatedChapters = story.chapters ? [...story.chapters] : [];
       updatedChapters[activeChapterIndex] = updatedChapter;
@@ -548,6 +673,249 @@ export default function ChapterEditForm({
         >
           + Add Glossary Term
         </button>
+      </div>
+
+      {/* Comprehension Questions Editor inside Chapter editing */}
+      <div className="pt-4 border-t border-tj-border-main space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-sans">
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-tj-text-muted">
+            Chapter Comprehension Questions ({editQuestions.trueFalse.length}{' '}
+            T/F, {editQuestions.shortAnswer.length} SA)
+          </label>
+          <button
+            type="button"
+            disabled={isGeneratingQuestions}
+            onClick={() => handleGenerateQuestionsFromContent()}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-tj-primary-light hover:bg-tj-primary-border text-tj-primary font-semibold rounded text-xs cursor-pointer border border-tj-border-main transition-all disabled:opacity-50"
+          >
+            {isGeneratingQuestions ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Generating Questions...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {hasChapterQuestions(editQuestions)
+                    ? 'Regenerate Questions'
+                    : 'Generate Questions with AI'}
+                </span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {questionsError && (
+          <div className="p-3 bg-tj-error-light border border-tj-error/30 rounded-xl text-xs text-tj-error font-sans">
+            {questionsError}
+          </div>
+        )}
+
+        {/* True/False Items */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-tj-text-muted">
+              True or False
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setEditQuestions((prev) => ({
+                  ...prev,
+                  trueFalse: [
+                    ...prev.trueFalse,
+                    { statement: '', answer: true, explanation: '' },
+                  ],
+                }))
+              }
+              className="text-[11px] font-semibold text-tj-primary hover:underline bg-transparent border-0 cursor-pointer"
+            >
+              + Add True/False
+            </button>
+          </div>
+          {editQuestions.trueFalse.map((tf, index) => (
+            <div
+              key={`edit-tf-${index}`}
+              className="p-3 rounded-lg border border-tj-border-main bg-tj-bg-card space-y-2 relative"
+            >
+              <div className="flex flex-col sm:flex-row gap-2 pr-7">
+                <input
+                  type="text"
+                  value={tf.statement}
+                  onChange={(e) => {
+                    const updated = [...editQuestions.trueFalse];
+                    updated[index] = { ...tf, statement: e.target.value };
+                    setEditQuestions((prev) => ({
+                      ...prev,
+                      trueFalse: updated,
+                    }));
+                  }}
+                  className="flex-1 text-xs bg-tj-bg-recessed border border-tj-border-main rounded px-2 py-1.5 text-tj-text-main focus:border-tj-primary focus:outline-none"
+                  placeholder="True/False statement..."
+                />
+                <select
+                  value={tf.answer ? 'true' : 'false'}
+                  onChange={(e) => {
+                    const updated = [...editQuestions.trueFalse];
+                    updated[index] = {
+                      ...tf,
+                      answer: e.target.value === 'true',
+                    };
+                    setEditQuestions((prev) => ({
+                      ...prev,
+                      trueFalse: updated,
+                    }));
+                  }}
+                  className="w-full sm:w-28 text-xs bg-tj-bg-recessed border border-tj-border-main rounded px-2 py-1.5 text-tj-text-main focus:border-tj-primary focus:outline-none cursor-pointer"
+                >
+                  <option value="true">True</option>
+                  <option value="false">False</option>
+                </select>
+              </div>
+              <input
+                type="text"
+                value={tf.explanation || ''}
+                onChange={(e) => {
+                  const updated = [...editQuestions.trueFalse];
+                  updated[index] = { ...tf, explanation: e.target.value };
+                  setEditQuestions((prev) => ({
+                    ...prev,
+                    trueFalse: updated,
+                  }));
+                }}
+                className="w-full text-xs bg-tj-bg-recessed border border-tj-border-main rounded px-2 py-1.5 text-tj-text-main focus:border-tj-primary focus:outline-none"
+                placeholder="Brief explanation (optional)"
+              />
+              {isBilingualLevel && (
+                <input
+                  type="text"
+                  value={tf.translation || ''}
+                  onChange={(e) => {
+                    const updated = [...editQuestions.trueFalse];
+                    updated[index] = { ...tf, translation: e.target.value };
+                    setEditQuestions((prev) => ({
+                      ...prev,
+                      trueFalse: updated,
+                    }));
+                  }}
+                  className="w-full text-xs bg-tj-bg-recessed border border-tj-border-main rounded px-2 py-1.5 text-tj-text-main focus:border-tj-primary focus:outline-none"
+                  placeholder="Translation (optional for Pre-A1 / A1)"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setEditQuestions((prev) => ({
+                    ...prev,
+                    trueFalse: prev.trueFalse.filter((_, i) => i !== index),
+                  }))
+                }
+                className="absolute top-2 right-2 p-1 text-tj-error hover:bg-tj-error-light rounded transition-colors cursor-pointer bg-transparent border-0"
+                title="Delete True/False question"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Short Answer Items */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-tj-text-muted">
+              Short Answer
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setEditQuestions((prev) => ({
+                  ...prev,
+                  shortAnswer: [
+                    ...prev.shortAnswer,
+                    { question: '', suggestedAnswer: '' },
+                  ],
+                }))
+              }
+              className="text-[11px] font-semibold text-tj-primary hover:underline bg-transparent border-0 cursor-pointer"
+            >
+              + Add Short Answer
+            </button>
+          </div>
+          {editQuestions.shortAnswer.map((sa, index) => (
+            <div
+              key={`edit-sa-${index}`}
+              className="p-3 rounded-lg border border-tj-border-main bg-tj-bg-card space-y-2 relative"
+            >
+              <div className="pr-7">
+                <input
+                  type="text"
+                  value={sa.question}
+                  onChange={(e) => {
+                    const updated = [...editQuestions.shortAnswer];
+                    updated[index] = { ...sa, question: e.target.value };
+                    setEditQuestions((prev) => ({
+                      ...prev,
+                      shortAnswer: updated,
+                    }));
+                  }}
+                  className="w-full text-xs bg-tj-bg-recessed border border-tj-border-main rounded px-2 py-1.5 text-tj-text-main focus:border-tj-primary focus:outline-none"
+                  placeholder="Short answer question..."
+                />
+              </div>
+              <textarea
+                rows={2}
+                value={sa.suggestedAnswer}
+                onChange={(e) => {
+                  const updated = [...editQuestions.shortAnswer];
+                  updated[index] = { ...sa, suggestedAnswer: e.target.value };
+                  setEditQuestions((prev) => ({
+                    ...prev,
+                    shortAnswer: updated,
+                  }));
+                }}
+                className="w-full text-xs bg-tj-bg-recessed border border-tj-border-main rounded px-2 py-1.5 text-tj-text-main focus:border-tj-primary focus:outline-none resize-y"
+                placeholder="Suggested answer..."
+              />
+              {isBilingualLevel && (
+                <input
+                  type="text"
+                  value={sa.translation || ''}
+                  onChange={(e) => {
+                    const updated = [...editQuestions.shortAnswer];
+                    updated[index] = { ...sa, translation: e.target.value };
+                    setEditQuestions((prev) => ({
+                      ...prev,
+                      shortAnswer: updated,
+                    }));
+                  }}
+                  className="w-full text-xs bg-tj-bg-recessed border border-tj-border-main rounded px-2 py-1.5 text-tj-text-main focus:border-tj-primary focus:outline-none"
+                  placeholder="Translation (optional for Pre-A1 / A1)"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setEditQuestions((prev) => ({
+                    ...prev,
+                    shortAnswer: prev.shortAnswer.filter((_, i) => i !== index),
+                  }))
+                }
+                className="absolute top-2 right-2 p-1 text-tj-error hover:bg-tj-error-light rounded transition-colors cursor-pointer bg-transparent border-0"
+                title="Delete short answer question"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {!hasChapterQuestions(editQuestions) && (
+          <div className="py-4 text-center text-xs text-tj-text-muted border border-dashed border-tj-border-main rounded-lg">
+            No comprehension questions. Click generate above or add one
+            manually.
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-3 pt-4 border-t border-tj-border-main">

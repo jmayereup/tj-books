@@ -1,5 +1,9 @@
 import JSZip from 'jszip';
-import { getLanguageCodeFromName, type Story } from '../types';
+import {
+  getLanguageCodeFromName,
+  hasChapterQuestions,
+  type Story,
+} from '../types';
 import { getStoryCoverUrls } from './coverUtils';
 import { getModelDisplayName } from './modelUtils';
 import { segmentText } from './segmenter';
@@ -137,6 +141,11 @@ export async function generateEpub(story: Story): Promise<Blob> {
 </container>`,
   );
 
+  const chaptersWithQuestions = (story.chapters ?? []).filter((ch) =>
+    hasChapterQuestions(ch.questions),
+  );
+  const hasAnyQuestions = chaptersWithQuestions.length > 0;
+
   // Create chapters contents and lists
   let chaptersManifest = '';
   let chaptersSpine = '';
@@ -155,7 +164,19 @@ export async function generateEpub(story: Story): Promise<Blob> {
     chaptersNavList += `      <li style="margin-bottom: 8px;"><a href="chapter_${idx}.html" class="vocab-link">Chapter ${idx}: ${escapeXml(chapter.title)}</a></li>\n`;
   });
 
-  const endingPlayOrder = (story.chapters?.length ?? 0) + 2;
+  let nextPlayOrder = (story.chapters?.length ?? 0) + 2;
+  if (hasAnyQuestions) {
+    chaptersManifest += `    <item id="answers" href="answers.html" media-type="application/xhtml+xml"/>\n`;
+    chaptersSpine += `    <itemref idref="answers"/>\n`;
+    chaptersToc += `    <navPoint id="navpoint-${nextPlayOrder}" playOrder="${nextPlayOrder}">
+      <navLabel><text>Answer Key</text></navLabel>
+      <content src="answers.html"/>
+    </navPoint>\n`;
+    chaptersNavList += `      <li style="margin-bottom: 8px;"><a href="answers.html" class="vocab-link">Answer Key</a></li>\n`;
+    nextPlayOrder += 1;
+  }
+
+  const endingPlayOrder = nextPlayOrder;
   chaptersManifest += `    <item id="ending" href="ending.html" media-type="application/xhtml+xml"/>\n`;
   chaptersSpine += `    <itemref idref="ending"/>\n`;
 
@@ -410,6 +431,64 @@ a.vocab-link:hover {
 a.glossary-backlink {
   text-decoration: none;
   color: inherit;
+}
+.questions-title {
+  font-size: 1.15em;
+  font-weight: bold;
+  margin-top: 35px;
+  margin-bottom: 12px;
+  color: #000000;
+  border-top: 1px dashed #cbd5e1;
+  padding-top: 18px;
+}
+.questions-section {
+  margin-top: 8px;
+}
+.question-group-title {
+  font-size: 0.9em;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-top: 14px;
+  margin-bottom: 6px;
+  color: #000000;
+}
+.question-item {
+  margin-bottom: 10px;
+  padding-left: 8px;
+  border-left: 2px solid #cbd5e1;
+}
+.question-translation {
+  font-family: sans-serif;
+  font-size: 0.9em;
+  color: #475569;
+  margin-top: 3px;
+}
+.answer-key-link {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 0.9em;
+  font-weight: bold;
+  color: #000000;
+  text-decoration: underline;
+}
+.answer-chapter-title {
+  font-size: 1.15em;
+  font-weight: bold;
+  margin-top: 24px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #cbd5e1;
+  padding-bottom: 4px;
+}
+.answer-item {
+  margin-bottom: 10px;
+  padding-left: 8px;
+  border-left: 2px solid #cbd5e1;
+}
+.answer-badge {
+  font-weight: bold;
+  font-size: 0.85em;
+  text-transform: uppercase;
 }`,
   );
 
@@ -495,6 +574,46 @@ a.glossary-backlink {
       })
       .join('\n');
 
+    let questionsHtml = '';
+    if (hasChapterQuestions(chapter.questions) && chapter.questions) {
+      const tfItems = chapter.questions.trueFalse || [];
+      const saItems = chapter.questions.shortAnswer || [];
+      let tfBlock = '';
+      if (tfItems.length > 0) {
+        const tfRows = tfItems
+          .map(
+            (q, qIdx) => `      <div class="question-item">
+        <div><strong>${qIdx + 1}.</strong> ${escapeXml(q.statement)} <span style="font-size: 0.85em;">(&#9744; True / &#9744; False)</span></div>
+        ${q.translation ? `        <div class="question-translation">${escapeXml(q.translation)}</div>` : ''}
+      </div>`,
+          )
+          .join('\n');
+        tfBlock = `    <div class="question-group-title">True or False</div>
+${tfRows}`;
+      }
+
+      let saBlock = '';
+      if (saItems.length > 0) {
+        const saRows = saItems
+          .map(
+            (q, qIdx) => `      <div class="question-item">
+        <div><strong>${tfItems.length + qIdx + 1}.</strong> ${escapeXml(q.question)}</div>
+        ${q.translation ? `        <div class="question-translation">${escapeXml(q.translation)}</div>` : ''}
+      </div>`,
+          )
+          .join('\n');
+        saBlock = `    <div class="question-group-title">Short Answer</div>
+${saRows}`;
+      }
+
+      questionsHtml = `    <section id="questions-ch-${idx}" class="questions-section">
+      <div class="questions-title">Chapter ${idx} Comprehension Questions</div>
+${tfBlock}
+${saBlock}
+      <p><a href="answers.html#answers-ch-${idx}" class="answer-key-link">Check Answers</a></p>
+    </section>`;
+    }
+
     let glossaryHtml = '';
     if (chapter.vocabulary && chapter.vocabulary.length > 0) {
       const itemsHtml = chapter.vocabulary
@@ -537,12 +656,66 @@ ${itemsHtml}
     <div class="chapter-content">
 ${paragraphsHtml}
     </div>
+${questionsHtml}
 ${glossaryHtml}
   </div>
 </body>
 </html>`,
     );
   });
+
+  // 8b. OEBPS/answers.html (Answer Key appendix when any chapter has questions)
+  if (hasAnyQuestions) {
+    const answersBody = (story.chapters ?? [])
+      .map((chapter, index) => {
+        if (!hasChapterQuestions(chapter.questions) || !chapter.questions) {
+          return '';
+        }
+        const idx = index + 1;
+        const tfItems = chapter.questions.trueFalse || [];
+        const saItems = chapter.questions.shortAnswer || [];
+        const tfHtml = tfItems
+          .map(
+            (q, qIdx) => `      <div class="answer-item">
+        <div><strong>${qIdx + 1}.</strong> <span class="answer-badge">${q.answer ? 'True' : 'False'}</span>${q.explanation ? ` — ${escapeXml(q.explanation)}` : ''}</div>
+      </div>`,
+          )
+          .join('\n');
+        const saHtml = saItems
+          .map(
+            (q, qIdx) => `      <div class="answer-item">
+        <div><strong>${tfItems.length + qIdx + 1}. Suggested Answer:</strong> ${escapeXml(q.suggestedAnswer)}</div>
+      </div>`,
+          )
+          .join('\n');
+        return `    <section id="answers-ch-${idx}">
+      <h2 class="answer-chapter-title">Chapter ${idx}: ${escapeXml(chapter.title)}</h2>
+${tfHtml}
+${saHtml}
+      <p><a href="chapter_${idx}.html#questions-ch-${idx}" class="glossary-backlink" style="font-size: 0.85em; text-decoration: underline;">&larr; Back to Chapter ${idx} Questions</a></p>
+    </section>`;
+      })
+      .filter(Boolean)
+      .join('\n');
+
+    zip.file(
+      'OEBPS/answers.html',
+      `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="${languageCode}" xml:lang="${languageCode}">
+<head>
+  <title>Answer Key</title>
+  <link rel="stylesheet" href="style.css" type="text/css"/>
+</head>
+<body>
+  <div class="chapter-container">
+    <h1 class="chapter-title">Answer Key</h1>
+${answersBody}
+  </div>
+</body>
+</html>`,
+    );
+  }
 
   // 9. OEBPS/ending.html
   zip.file(

@@ -33,6 +33,7 @@ import {
   type GenerationLimitData,
   getAverageRating,
   getLanguageCodeFromName,
+  hasChapterQuestions,
   type Story,
   type StoryHighlight,
   SUPPORTED_LANGUAGES,
@@ -82,6 +83,11 @@ interface ChapterSidebarProps {
     translationLanguage?: string,
     forceRegenerate?: boolean,
   ) => Promise<void>;
+  onGenerateQuestions?: (
+    story: Story,
+    modelId?: string,
+    forceRegenerate?: boolean,
+  ) => Promise<void>;
   onStoryUpdated?: (story: Story) => void;
   onGenerateCover?: (
     storyId: string,
@@ -120,6 +126,7 @@ export default function ChapterSidebar({
   isPaid = false,
   onViewAudits,
   onGenerateGlossary,
+  onGenerateQuestions,
   onStoryUpdated,
   onGenerateCover,
   highlights = [],
@@ -234,6 +241,12 @@ export default function ChapterSidebar({
       )
     );
   }, [story.chapters, story.cefrLevel]);
+
+  const hasChaptersLackingQuestions = useMemo(() => {
+    return (story.chapters ?? []).some(
+      (ch) => Boolean(ch.content?.trim()) && !hasChapterQuestions(ch.questions),
+    );
+  }, [story.chapters]);
 
   const isFreeModel =
     story.model?.endsWith(':free') || FREE_MODEL_IDS.has(story.model || '');
@@ -899,6 +912,45 @@ export default function ChapterSidebar({
                           >
                             <Sparkles className="w-3.5 h-3.5 text-white" />
                             <span>Regenerate Glossary</span>
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                {onGenerateQuestions &&
+                  (isCreator || currentUser?.isAdmin === true) && (
+                    <>
+                      {hasChaptersLackingQuestions && (
+                        <div className="pt-2 border-t border-tj-border-main">
+                          <button
+                            type="button"
+                            disabled={
+                              isLoadingNext || isAutoGeneratingRemaining
+                            }
+                            onClick={() => onGenerateQuestions(story)}
+                            className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-0"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Generate Chapter Questions</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {isEditing && !hasChaptersLackingQuestions && (
+                        <div className="pt-2 border-t border-tj-border-main">
+                          <button
+                            type="button"
+                            disabled={
+                              isLoadingNext || isAutoGeneratingRemaining
+                            }
+                            onClick={() =>
+                              onGenerateQuestions(story, undefined, true)
+                            }
+                            className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-0"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>Regenerate Chapter Questions</span>
                           </button>
                         </div>
                       )}

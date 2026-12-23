@@ -51,6 +51,11 @@ apiRouter.use(
   generationLimiter,
   proxyToTJGen,
 );
+apiRouter.use(
+  '/api/stories/generate-questions',
+  generationLimiter,
+  proxyToTJGen,
+);
 apiRouter.use('/api/stories/generate-cover', generationLimiter, proxyToTJGen);
 apiRouter.use('/api/stories/maintenance', generationLimiter, proxyToTJGen);
 apiRouter.use('/api/stories/classify-ip', generationLimiter, proxyToTJGen);

@@ -13,12 +13,41 @@ export interface VocabularyTerm {
   easeFactor?: number;
 }
 
+export interface TrueFalseQuestion {
+  statement: string;
+  answer: boolean;
+  explanation?: string;
+  translation?: string; // Optional translation for Pre-A1 / A1 bilingual stories
+}
+
+export interface ShortAnswerQuestion {
+  question: string;
+  suggestedAnswer: string;
+  translation?: string; // Optional translation for Pre-A1 / A1 bilingual stories
+}
+
+export interface ChapterQuestions {
+  trueFalse: TrueFalseQuestion[];
+  shortAnswer: ShortAnswerQuestion[];
+}
+
+export function hasChapterQuestions(
+  questions?: ChapterQuestions | null,
+): boolean {
+  return Boolean(
+    questions &&
+      ((questions.trueFalse?.length ?? 0) > 0 ||
+        (questions.shortAnswer?.length ?? 0) > 0),
+  );
+}
+
 export interface Chapter {
   chapterNumber: number;
   title: string;
   content: string;
   vocabulary: VocabularyTerm[];
   summary?: string;
+  questions?: ChapterQuestions;
 }
 
 export interface CharacterProfile {
