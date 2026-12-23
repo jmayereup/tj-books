@@ -5,9 +5,12 @@
 
 import { AI_MODELS, FRONTIER_LATEST_MODELS } from '../constants/models';
 
+export const IMPORTED_TEXT_MODEL_ID = 'imported_text';
+
 /** Returns the human-readable provider name for a given model ID. */
 export const getModelBaseName = (modelId?: string): string => {
   if (!modelId) return 'DeepSeek';
+  if (modelId === IMPORTED_TEXT_MODEL_ID) return 'Imported Text';
   if (modelId.includes('deepseek')) return 'DeepSeek';
   if (modelId.includes('gemini') || modelId.includes('gemma')) return 'Gemini';
   if (modelId.includes('muse-spark') || modelId.includes('muse')) return 'Muse';
@@ -39,10 +42,25 @@ export const getModelBaseName = (modelId?: string): string => {
 /** Returns the short, user-facing display name for a given model ID. */
 export const getModelDisplayName = (modelId?: string): string => {
   if (!modelId) return 'DeepSeek Flash Latest';
+  if (modelId === IMPORTED_TEXT_MODEL_ID) return 'Imported Text';
   const found =
     AI_MODELS.find((m) => m.id === modelId) ||
     FRONTIER_LATEST_MODELS.find((m) => m.id === modelId);
   if (found) return found.name;
+  return modelId;
+};
+
+/**
+ * Ensures downstream AI requests never forward sentinel model IDs like
+ * `'imported_text'` to OpenRouter.
+ */
+export const resolveActionableModel = (
+  modelId?: string,
+  fallback = '~deepseek/deepseek-flash-latest',
+): string => {
+  if (!modelId || modelId === IMPORTED_TEXT_MODEL_ID) {
+    return fallback;
+  }
   return modelId;
 };
 

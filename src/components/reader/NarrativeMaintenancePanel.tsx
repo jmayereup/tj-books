@@ -20,7 +20,10 @@ import type {
   Story,
   StoryBible,
 } from '../../types';
-import { buildApiHeaders } from '../../utils/modelUtils';
+import {
+  buildApiHeaders,
+  resolveActionableModel,
+} from '../../utils/modelUtils';
 import ConsistencyCheckModal from './ConsistencyCheckModal';
 
 interface NarrativeMaintenancePanelProps {
@@ -175,7 +178,7 @@ export default function NarrativeMaintenancePanel({
           outline: story.outline || '',
           chapters: story.chapters || [],
           existingBible: story.storyBible || null,
-          model: story.model,
+          model: resolveActionableModel(story.model),
           userId: currentUser?.uid,
           userEmail: currentUser?.email,
         }),
@@ -248,7 +251,7 @@ export default function NarrativeMaintenancePanel({
           outline: story.outline || '',
           chapters: story.chapters || [],
           storyBible: story.storyBible || null,
-          model: story.model,
+          model: resolveActionableModel(story.model),
           userId: currentUser?.uid,
           userEmail: currentUser?.email,
         }),
@@ -324,7 +327,7 @@ export default function NarrativeMaintenancePanel({
           storyTitle: story.title,
           outline: story.outline || '',
           chapters: story.chapters || [],
-          model: story.model,
+          model: resolveActionableModel(story.model),
           userId: currentUser?.uid,
           userEmail: currentUser?.email,
         }),

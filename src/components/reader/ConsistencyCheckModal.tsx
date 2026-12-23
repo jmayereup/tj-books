@@ -26,7 +26,10 @@ import type {
   TargetedEdit,
 } from '../../types';
 import { applyBatchEdits, checkEditMatch } from '../../utils/consistencyUtils';
-import { buildApiHeaders } from '../../utils/modelUtils';
+import {
+  buildApiHeaders,
+  resolveActionableModel,
+} from '../../utils/modelUtils';
 
 interface ConsistencyCheckModalProps {
   isOpen: boolean;
@@ -60,8 +63,9 @@ export default function ConsistencyCheckModal({
   const [customIssuePrompt, setCustomIssuePrompt] = useState(initialPrompt);
   const [submittedPrompt, setSubmittedPrompt] = useState('');
   const [selectedModel, setSelectedModel] = useState<string>(() => {
-    return (
-      story.model || defaultStoryModel || '~deepseek/deepseek-flash-latest'
+    return resolveActionableModel(
+      story.model,
+      defaultStoryModel || '~deepseek/deepseek-flash-latest',
     );
   });
   const [isCustomModelMode, setIsCustomModelMode] = useState<boolean>(false);
@@ -97,8 +101,9 @@ export default function ConsistencyCheckModal({
       }
       setSelectedModel((prev) => {
         if (prev) return prev;
-        return (
-          defaultStoryModel || story.model || '~deepseek/deepseek-flash-latest'
+        return resolveActionableModel(
+          story.model,
+          defaultStoryModel || '~deepseek/deepseek-flash-latest',
         );
       });
     }
@@ -509,6 +514,7 @@ export default function ConsistencyCheckModal({
                           Gemini Flash Latest
                         </option>
                         {story.model &&
+                          story.model !== 'imported_text' &&
                           story.model !== '~deepseek/deepseek-flash-latest' &&
                           story.model !== '~z-ai/glm-flash-latest' &&
                           story.model !== 'z-ai/glm-5.3-flash' &&

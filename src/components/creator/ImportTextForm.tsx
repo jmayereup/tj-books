@@ -305,7 +305,7 @@ export default function ImportTextForm({
       storyTitle: bookTitle.trim() || undefined,
       sourceChapters: preparedChapters,
       chapterLength: resolvedChapterLength,
-      model: selectedModel,
+      model: processingMode === 'as_is' ? undefined : selectedModel,
       coverModel: selectedCoverModel,
       generateGlossary,
       glossaryLanguage,
@@ -896,6 +896,9 @@ export default function ImportTextForm({
         currentUser={currentUser}
         onShowDefaultModelInfo={onShowDefaultModelInfo}
         onLogin={onLogin}
+        lockedWritingModelLabel={
+          processingMode === 'as_is' ? 'Imported Text' : undefined
+        }
       />
 
       {/* Private Story Toggle (Default ON) */}

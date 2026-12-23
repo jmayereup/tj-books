@@ -1212,17 +1212,30 @@ export default function ChapterSidebar({
               language={story.language}
               cefrLevel={story.cefrLevel}
               customOpenRouterKey={customOpenRouterKey}
-              model={story.model}
+              model={
+                story.model === 'imported_text' ? undefined : story.model
+              }
               nextChapterNumber={(story.chapters?.length ?? 0) + 1}
             />
           )}
           {/* AI Model Imprint */}
           <div className="pt-3 mt-1 border-t border-slate-100 dark:border-slate-800/80 text-center select-none">
             <p className="text-[10px] text-tj-text-muted/75 font-sans">
-              Generated with{' '}
-              <span className="font-semibold text-tj-text-main">
-                {getModelDisplayName(story.model)}
-              </span>
+              {story.model === 'imported_text' ? (
+                <>
+                  Source:{' '}
+                  <span className="font-semibold text-tj-text-main">
+                    {getModelDisplayName(story.model)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  Generated with{' '}
+                  <span className="font-semibold text-tj-text-main">
+                    {getModelDisplayName(story.model)}
+                  </span>
+                </>
+              )}
             </p>
           </div>
         </>

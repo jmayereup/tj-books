@@ -35,6 +35,7 @@ interface ModelSettingsCardProps {
   onShowDefaultModelInfo: () => void;
   onLogin?: (mode?: 'signin' | 'signup') => void;
   lockedCoverModelLabel?: string;
+  lockedWritingModelLabel?: string;
 }
 
 export default function ModelSettingsCard({
@@ -52,6 +53,7 @@ export default function ModelSettingsCard({
   onShowDefaultModelInfo,
   onLogin,
   lockedCoverModelLabel,
+  lockedWritingModelLabel,
 }: ModelSettingsCardProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -73,22 +75,26 @@ export default function ModelSettingsCard({
             <Cpu className="w-4 h-4 text-tj-primary dark:text-tj-primary-hover" />
             AI Writing Model
           </label>
-          <button
-            type="button"
-            onClick={onShowDefaultModelInfo}
-            className="text-[10px] text-tj-primary hover:underline flex items-center gap-1 cursor-pointer font-semibold"
-          >
-            <Info className="w-3.5 h-3.5" />
-            Info
-          </button>
+          {!lockedWritingModelLabel && (
+            <button
+              type="button"
+              onClick={onShowDefaultModelInfo}
+              className="text-[10px] text-tj-primary hover:underline flex items-center gap-1 cursor-pointer font-semibold"
+            >
+              <Info className="w-3.5 h-3.5" />
+              Info
+            </button>
+          )}
         </div>
         <select
-          value={selectedModel}
-          disabled={!currentUser}
+          value={lockedWritingModelLabel ? 'imported_text' : selectedModel}
+          disabled={!currentUser || Boolean(lockedWritingModelLabel)}
           onChange={(e) => onModelSelectChange(e.target.value)}
           className="w-full p-2.5 rounded-xl border border-tj-border-main bg-tj-bg-card text-tj-text-main text-sm focus:border-tj-primary focus:outline-none disabled:opacity-80 disabled:cursor-not-allowed disabled:bg-tj-bg-recessed cursor-pointer"
         >
-          {isByokActive || isAdmin ? (
+          {lockedWritingModelLabel ? (
+            <option value="imported_text">{lockedWritingModelLabel}</option>
+          ) : isByokActive || isAdmin ? (
             <>
               {!FRONTIER_LATEST_MODELS.some((m) => m.id === selectedModel) && (
                 <option value={selectedModel}>
@@ -151,7 +157,10 @@ export default function ModelSettingsCard({
             })()
           )}
         </select>
-        {!isByokActive && !isAdmin && selectedModelBestFor && (
+        {!lockedWritingModelLabel &&
+          !isByokActive &&
+          !isAdmin &&
+          selectedModelBestFor && (
           <p className="mt-1.5 text-[11px] font-medium text-tj-text-muted flex items-center gap-1.5 animate-fade-in">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-tj-primary" />
             <span>{selectedModelBestFor}</span>
@@ -269,25 +278,27 @@ export default function ModelSettingsCard({
         </div>
       ) : null}
 
-      <div className="md:col-span-2 pt-2">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex items-center gap-2 text-xs font-semibold text-tj-primary hover:text-tj-primary-hover transition-colors cursor-pointer select-none"
-        >
-          <Sliders
-            className={`w-3.5 h-3.5 transform transition-transform duration-200 ${showAdvanced ? 'rotate-90' : ''}`}
-          />
-          <span>
-            {showAdvanced
-              ? 'Hide Advanced Options'
-              : 'Show Advanced Options (Thinking & Temperature)'}
-          </span>
-        </button>
-      </div>
+      {!lockedWritingModelLabel && (
+        <div className="md:col-span-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="flex items-center gap-2 text-xs font-semibold text-tj-primary hover:text-tj-primary-hover transition-colors cursor-pointer select-none"
+          >
+            <Sliders
+              className={`w-3.5 h-3.5 transform transition-transform duration-200 ${showAdvanced ? 'rotate-90' : ''}`}
+            />
+            <span>
+              {showAdvanced
+                ? 'Hide Advanced Options'
+                : 'Show Advanced Options (Thinking & Temperature)'}
+            </span>
+          </button>
+        </div>
+      )}
 
       <AnimatePresence initial={false}>
-        {showAdvanced && (
+        {!lockedWritingModelLabel && showAdvanced && (
           <motion.div
             initial={{ height: 0, opacity: 0, marginTop: 0 }}
             animate={{ height: 'auto', opacity: 1, marginTop: 8 }}

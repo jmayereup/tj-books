@@ -36,7 +36,11 @@ import {
   REGENERATION_CREDIT_COST,
 } from '../utils/creditCalculation';
 import { fetchWithRetry, sleep } from '../utils/fetchWithRetry';
-import { buildApiHeaders, getModelBaseName } from '../utils/modelUtils';
+import {
+  buildApiHeaders,
+  getModelBaseName,
+  resolveActionableModel,
+} from '../utils/modelUtils';
 import {
   canCreateNewBooks,
   canOverrideConversionDefaults,
@@ -1015,7 +1019,10 @@ export const useStoryGeneration = (
               promptNotes: '',
               chapterLength: config.chapterLength || 450,
               storyTitle: config.storyTitle || 'Imported Text',
-              model: config.model,
+              model:
+                config.importProcessingMode === 'as_is'
+                  ? 'imported_text'
+                  : config.model,
               coverModel: config.coverModel,
               translationLanguage: config.translationLanguage,
               isPublic: config.isPublic === true,
@@ -1636,7 +1643,7 @@ export const useStoryGeneration = (
             ),
             promptNotes: selectedStory.promptNotes || '',
             chapterLength: selectedStory.chapterLength || 300,
-            model: selectedStory.model,
+            model: resolveActionableModel(selectedStory.model),
             thinkingLevel: selectedStory.thinkingLevel,
             thinkingBudget: selectedStory.thinkingBudget,
             temperature: selectedStory.temperature,
@@ -1809,7 +1816,7 @@ export const useStoryGeneration = (
           promptNotes: selectedStory.promptNotes || '',
           previousChapters: selectedStory.chapters || [],
           chapterLength: selectedStory.chapterLength || 300,
-          model: selectedStory.model,
+          model: resolveActionableModel(selectedStory.model),
           thinkingLevel: selectedStory.thinkingLevel,
           thinkingBudget: selectedStory.thinkingBudget,
           temperature: selectedStory.temperature,
