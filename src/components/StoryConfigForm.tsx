@@ -1,5 +1,6 @@
 import {
   BookText,
+  FileText,
   Globe,
   KeyRound,
   Languages,
@@ -34,7 +35,9 @@ import AgeVerificationModal from './creator/AgeVerificationModal';
 import CefrLevelSelector from './creator/CefrLevelSelector';
 import EmbedStoryForm from './creator/EmbedStoryForm';
 import GenreSelector from './creator/GenreSelector';
+import ImportTextForm from './creator/ImportTextForm';
 import LanguageSelector from './creator/LanguageSelector';
+import type { ImportTextConfig } from '../hooks/useStoryGeneration';
 import ModelSelectionModal from './creator/ModelSelectionModal';
 import ModelSettingsCard from './creator/ModelSettingsCard';
 import StoryCostSummary from './creator/StoryCostSummary';
@@ -71,6 +74,7 @@ interface StoryConfigFormProps {
     embedUrl?: string;
     sourceType?: string;
   }) => void;
+  onImportText?: (config: ImportTextConfig) => void;
   isLoading: boolean;
   isAdmin?: boolean;
   isPaid?: boolean;
@@ -85,6 +89,7 @@ interface StoryConfigFormProps {
 
 export default function StoryConfigForm({
   onSubmit,
+  onImportText,
   isLoading,
   isAdmin = false,
   isPaid = false,
@@ -292,10 +297,10 @@ export default function StoryConfigForm({
   const [isClassifying, setIsClassifying] = useState(false);
   const [isScratchMode, setIsScratchMode] = useState(false);
 
-  // Embedded story import states
-  const [creationMode, setCreationMode] = useState<'generate' | 'gemini_embed'>(
-    'generate',
-  );
+  // Creation mode states
+  const [creationMode, setCreationMode] = useState<
+    'generate' | 'import_text' | 'gemini_embed'
+  >('generate');
   const [embedUrl, setEmbedUrl] = useState('');
   const [embedStoryTitle, setEmbedStoryTitle] = useState('');
   const [embedDescription, setEmbedDescription] = useState('');
@@ -761,7 +766,9 @@ export default function StoryConfigForm({
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {creationMode === 'generate'
                     ? 'Step 1 of 2: Configure narrative parameters'
-                    : 'Import an interactive Gemini Storybook via link'}
+                    : creationMode === 'import_text'
+                      ? 'Paste or upload a text to split into chapters with a glossary'
+                      : 'Import an interactive Gemini Storybook via link'}
                 </p>
               </div>
             </div>
@@ -826,34 +833,74 @@ export default function StoryConfigForm({
             )}
 
             {/* Creation Mode Toggle */}
-            <div className="flex p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl mb-6 border border-slate-200/60 dark:border-slate-700/60">
+            <div className="flex p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl mb-6 border border-slate-200/60 dark:border-slate-700/60 gap-1">
               <button
                 type="button"
                 onClick={() => setCreationMode('generate')}
-                className={`flex-1 py-2.5 px-3 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                className={`flex-1 py-2.5 px-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   creationMode === 'generate'
                     ? 'bg-white dark:bg-slate-700 text-tj-primary dark:text-tj-primary-hover shadow-xs border border-slate-200/50 dark:border-slate-600/50'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <Sparkles className="w-4 h-4" />
-                Generate AI Book
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span className="truncate">Generate AI Book</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreationMode('import_text')}
+                className={`flex-1 py-2.5 px-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  creationMode === 'import_text'
+                    ? 'bg-white dark:bg-slate-700 text-tj-primary dark:text-tj-primary-hover shadow-xs border border-slate-200/50 dark:border-slate-600/50'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span className="truncate">Import Text</span>
               </button>
               <button
                 type="button"
                 onClick={() => setCreationMode('gemini_embed')}
-                className={`flex-1 py-2.5 px-3 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                className={`flex-1 py-2.5 px-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   creationMode === 'gemini_embed'
                     ? 'bg-white dark:bg-slate-700 text-tj-primary dark:text-tj-primary-hover shadow-xs border border-slate-200/50 dark:border-slate-600/50'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <Globe className="w-4 h-4 text-emerald-500 dark:text-emerald-400" />
-                Import Gemini Link ✨
+                <Globe className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                <span className="truncate">Gemini Link</span>
               </button>
             </div>
 
-            {creationMode === 'gemini_embed' ? (
+            {creationMode === 'import_text' ? (
+              <ImportTextForm
+                sourceLanguage={language}
+                onSourceLanguageChange={handleLanguageChange}
+                sortedLanguages={sortedLanguages}
+                genre={genre}
+                onGenreChange={setGenre}
+                selectedModel={selectedModel}
+                onModelSelectChange={handleModelSelectChange}
+                selectedCoverModel={selectedCoverModel}
+                onCoverModelSelectChange={handleCoverModelSelectChange}
+                thinkingOption={thinkingOption}
+                onThinkingOptionChange={setThinkingOption}
+                temperature={temperature}
+                onTemperatureChange={setTemperature}
+                translationTargetLanguage={translationTargetLanguage}
+                onTranslationTargetLanguageChange={
+                  setTranslationTargetLanguage
+                }
+                isByokActive={isByokActive}
+                isAdmin={isAdmin}
+                currentUser={currentUser}
+                hasCreationAccess={hasCreationAccess}
+                isLoading={isLoading}
+                onShowDefaultModelInfo={() => setShowDefaultModelInfo(true)}
+                onLogin={onLogin}
+                onSubmit={(cfg) => onImportText?.(cfg)}
+              />
+            ) : creationMode === 'gemini_embed' ? (
               <EmbedStoryForm
                 embedUrl={embedUrl}
                 setEmbedUrl={setEmbedUrl}

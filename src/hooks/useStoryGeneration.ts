@@ -71,7 +71,7 @@ export interface StoryConfig {
   copyrightFlag?: boolean;
   copyrightFlagReason?: string;
   embedUrl?: string;
-  sourceType?: 'native' | 'gemini_storybook' | 'external';
+  sourceType?: 'native' | 'gemini_storybook' | 'external' | 'imported_text';
   sourceStoryId?: string;
   editionGroupId?: string;
 }
@@ -89,6 +89,33 @@ export interface ConvertBookConfig {
   thinkingLevel?: string;
   thinkingBudget?: number;
   temperature?: number;
+}
+
+export interface ImportTextConfig {
+  importProcessingMode: 'as_is' | 'adjust_cefr';
+  sourceLanguage: string;
+  language: string;
+  cefrLevel: string; // 'auto' | 'Pre-A1' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1'
+  autoDetectCefr?: boolean;
+  genre: string;
+  storyTitle?: string;
+  sourceChapters: Array<{
+    chapterNumber: number;
+    title: string;
+    hasExplicitTitle?: boolean;
+    content: string;
+  }>;
+  chapterLength?: number;
+  model?: string;
+  coverModel?: string;
+  generateGlossary?: boolean;
+  glossaryLanguage?: string;
+  glossaryModel?: string;
+  thinkingLevel?: string;
+  thinkingBudget?: number;
+  temperature?: number;
+  translationLanguage?: string;
+  isPublic?: boolean;
 }
 
 export interface GenerationOptions {
@@ -135,7 +162,7 @@ export interface UseStoryGenerationReturn {
   isGenerating: boolean;
   isAutoGenerating: boolean;
   isAutoGenerationPaused: boolean;
-  activeJobMode: 'initiate' | 'auto-remaining' | 'convert' | null;
+  activeJobMode: 'initiate' | 'auto-remaining' | 'convert' | 'import-text' | null;
   generationLogs: string[];
   generationStatus: string;
   isGeneratingGlossary: boolean;
@@ -143,6 +170,7 @@ export interface UseStoryGenerationReturn {
   glossaryStatus: string;
   glossaryError: string | null;
   handleInitiateStory: (config: StoryConfig) => Promise<void>;
+  handleImportTextStory: (config: ImportTextConfig) => Promise<void>;
   handleConvertStory: (
     sourceStory: Story,
     config: ConvertBookConfig,
@@ -166,7 +194,7 @@ export interface UseStoryGenerationReturn {
 
 interface ServerStoryJobSnapshot {
   storyId: string;
-  mode: 'initiate' | 'auto-remaining' | 'convert';
+  mode: 'initiate' | 'auto-remaining' | 'convert' | 'import-text';
   status: 'running' | 'completed' | 'failed' | 'canceled';
   statusMessage: string;
   logs: string[];
@@ -232,7 +260,7 @@ export const useStoryGeneration = (
   const [isAutoGenerating, setIsAutoGenerating] = useState(false);
   const [isAutoGenerationPaused, setIsAutoGenerationPaused] = useState(false);
   const [activeJobMode, setActiveJobMode] = useState<
-    'initiate' | 'auto-remaining' | 'convert' | null
+    'initiate' | 'auto-remaining' | 'convert' | 'import-text' | null
   >(null);
   const [generationLogs, setGenerationLogs] = useState<string[]>([]);
   const [generationStatus, setGenerationStatus] = useState<string>('');
@@ -259,7 +287,7 @@ export const useStoryGeneration = (
 
   const observeServerJob = async (params: {
     storyId: string;
-    mode: 'initiate' | 'auto-remaining' | 'convert';
+    mode: 'initiate' | 'auto-remaining' | 'convert' | 'import-text';
     baseStory: Story;
     initialChapterCount: number;
     isNewStory: boolean;
@@ -301,8 +329,8 @@ export const useStoryGeneration = (
         const freshCount = freshStory.chapters?.length ?? 0;
         const deltaChapters = freshCount - lastSyncedChapters;
 
-        if (mode === 'convert') {
-          if (deltaChapters > 0) {
+        if (mode === 'convert' || mode === 'import-text') {
+          if (mode === 'convert' && deltaChapters > 0) {
             onConvertedChaptersSynced?.(deltaChapters);
           }
           const mergedStory: Story = {
@@ -446,11 +474,13 @@ export const useStoryGeneration = (
         if (job.status === 'failed') {
           await syncStoryFromServer(true);
           showAlert(
-            mode === 'convert'
-              ? 'Book Conversion Interrupted'
-              : mode === 'initiate'
-                ? 'Story Initiation Failed'
-                : 'Auto-Write Interrupted',
+            mode === 'import-text'
+              ? 'Text Import Failed'
+              : mode === 'convert'
+                ? 'Book Conversion Interrupted'
+                : mode === 'initiate'
+                  ? 'Story Initiation Failed'
+                  : 'Auto-Write Interrupted',
             job.error || 'Server-side generation failed.',
             'error',
           );
@@ -460,14 +490,18 @@ export const useStoryGeneration = (
         if (job.status === 'canceled') {
           await syncStoryFromServer(true);
           showAlert(
-            mode === 'convert'
-              ? 'Conversion Canceled'
-              : mode === 'initiate'
-                ? 'Generation Canceled'
-                : 'Auto-Write Canceled',
-            mode === 'convert'
-              ? 'Book conversion was canceled. Any completed chapters remain saved.'
-              : 'Story generation was canceled.',
+            mode === 'import-text'
+              ? 'Text Import Canceled'
+              : mode === 'convert'
+                ? 'Conversion Canceled'
+                : mode === 'initiate'
+                  ? 'Generation Canceled'
+                  : 'Auto-Write Canceled',
+            mode === 'import-text'
+              ? 'Text import was canceled. Any completed chapters remain saved.'
+              : mode === 'convert'
+                ? 'Book conversion was canceled. Any completed chapters remain saved.'
+                : 'Story generation was canceled.',
             'info',
           );
           break;
@@ -850,6 +884,168 @@ export const useStoryGeneration = (
         );
       }
       setIsGenerating(false);
+      setGenerationLogs([]);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Import an existing full text, split into chapters with a glossary
+  // ---------------------------------------------------------------------------
+
+  const handleImportTextStory = async (
+    config: ImportTextConfig,
+  ): Promise<void> => {
+    if (!currentUser) {
+      onLoginRequired();
+      return;
+    }
+
+    const isAdmin = currentUser?.isAdmin === true;
+    const creationDenied = checkGenerationPermission(
+      config.model,
+      isPaid,
+      isAdmin,
+      customOpenRouterKey,
+      freeModelCount,
+      dailyCreditsUsed,
+      0,
+      1,
+      currentUser?.emailVerified ?? true,
+      dailyStoriesCreated,
+      true,
+    );
+    if (creationDenied) {
+      showAlert(creationDenied.title, creationDenied.message, 'warning');
+      return;
+    }
+
+    if (config.isPublic === false && !isAdmin) {
+      const privateCount = stories.filter(
+        (s) =>
+          s.creatorId === currentUser.uid &&
+          s.isPublic === false &&
+          s.copyrightFlag !== true,
+      ).length;
+      const limit = isPaid ? 100 : 10;
+      if (privateCount >= limit) {
+        showAlert(
+          'Private Story Limit Reached',
+          `You currently have ${privateCount} elective private stories. ${isPaid ? 'Paid' : 'Free'} tier users are allowed up to ${limit} private stories at one time. Copyright-flagged stories do not count toward this limit. Please delete some private stories or make them public to import a new private story.`,
+          'warning',
+        );
+        return;
+      }
+    }
+
+    setActiveJobMode('import-text');
+    setIsAutoGenerating(true);
+    setIsAutoGenerationPaused(false);
+    setGenerationStatus(
+      config.importProcessingMode === 'adjust_cefr'
+        ? `Preparing to adapt text to ${config.language} (${config.cefrLevel})...`
+        : 'Preparing text import...',
+    );
+    setGenerationLogs([
+      config.importProcessingMode === 'adjust_cefr'
+        ? `Starting adaptation of ${config.sourceChapters.length} chapter(s) into ${config.language} (${config.cefrLevel})...`
+        : `Importing ${config.sourceChapters.length} verbatim chapter(s) and preparing glossary...`,
+    ]);
+
+    try {
+      const headers = buildApiHeaders(customOpenRouterKey);
+      const startRes = await fetch('/api/stories/jobs', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: 'import-text',
+          importProcessingMode: config.importProcessingMode,
+          sourceLanguage: config.sourceLanguage,
+          language: config.language,
+          cefrLevel: config.cefrLevel,
+          autoDetectCefr: config.autoDetectCefr,
+          genre: config.genre,
+          totalChapters: config.sourceChapters.length,
+          storyTitle: config.storyTitle || '',
+          sourceChapters: config.sourceChapters,
+          chapterLength: config.chapterLength || 450,
+          targetChapterLength: config.chapterLength || 450,
+          model: config.model,
+          coverModel: config.coverModel,
+          generateGlossary: config.generateGlossary,
+          glossaryLanguage: config.glossaryLanguage,
+          glossaryModel: config.glossaryModel,
+          thinkingLevel: config.thinkingLevel,
+          thinkingBudget: config.thinkingBudget,
+          temperature: config.temperature,
+          translationLanguage: config.translationLanguage,
+          isPublic: config.isPublic === true,
+          userId: currentUser.uid,
+          userEmail: currentUser.email,
+        }),
+      });
+
+      const startData = await startRes.json().catch(() => ({}));
+      if (!startRes.ok || startData.error) {
+        throw new Error(
+          startData.error ||
+            `Failed to start text import (${startRes.status})`,
+        );
+      }
+
+      const resolvedStoryId: string | undefined =
+        startData.storyId || startData.job?.storyId;
+      if (!resolvedStoryId) {
+        throw new Error('Server did not return a storyId for the import job.');
+      }
+
+      const serverStory =
+        (startData.story as Story | undefined) ||
+        (await dbService.fetchStory(resolvedStoryId).catch(() => null));
+
+      const baseStory: Story = serverStory
+        ? { ...serverStory, isUnsaved: false }
+        : buildStory({
+            storyId: resolvedStoryId,
+            config: {
+              storyId: resolvedStoryId,
+              language: config.language,
+              cefrLevel: config.cefrLevel === 'auto' ? 'B1' : config.cefrLevel,
+              genre: config.genre,
+              totalChapters: config.sourceChapters.length,
+              promptNotes: '',
+              chapterLength: config.chapterLength || 450,
+              storyTitle: config.storyTitle || 'Imported Text',
+              model: config.model,
+              coverModel: config.coverModel,
+              translationLanguage: config.translationLanguage,
+              isPublic: config.isPublic === true,
+              sourceType: 'imported_text',
+            },
+            chapters: [],
+            currentUser,
+            initialCreditsEstimate: 0,
+            creditsCharged: 0,
+            titleOverride: config.storyTitle || 'Imported Text',
+          });
+
+      await observeServerJob({
+        storyId: resolvedStoryId,
+        mode: 'import-text',
+        baseStory,
+        initialChapterCount: 0,
+        isNewStory: true,
+        requestedCoverModel: config.coverModel,
+      });
+    } catch (err: unknown) {
+      const e = err as { name?: string; message?: string };
+      showAlert(
+        'Text Import Failed',
+        e.message || 'Failed to start text import.',
+        'error',
+      );
+      setIsAutoGenerating(false);
+      setActiveJobMode(null);
+      setGenerationStatus('');
       setGenerationLogs([]);
     }
   };
@@ -1930,6 +2126,7 @@ export const useStoryGeneration = (
     glossaryLogs,
     glossaryError,
     handleInitiateStory,
+    handleImportTextStory,
     handleConvertStory,
     handleContinueConversion,
     handleGenerateNextChapter,

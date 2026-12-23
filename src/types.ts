@@ -100,7 +100,7 @@ export interface Story {
   completedBy?: Record<string, number>;
   updated?: string;
   embedUrl?: string;
-  sourceType?: 'native' | 'gemini_storybook' | 'external';
+  sourceType?: 'native' | 'gemini_storybook' | 'external' | 'imported_text';
   sourceStoryId?: string;
   editionGroupId?: string;
   editionKey?: string;

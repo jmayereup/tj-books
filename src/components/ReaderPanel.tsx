@@ -331,8 +331,14 @@ export default function ReaderPanel({
   const lineSpacing = useUIStore((state) => state.readerLineSpacing);
   const setLineSpacing = useUIStore((state) => state.setReaderLineSpacing);
   const isPreA1OrA1 = story.cefrLevel === 'Pre-A1' || story.cefrLevel === 'A1';
-  const [showBilingual, setShowBilingual] = useState<boolean>(isPreA1OrA1);
-  const showLineAudio = isPreA1OrA1 || showBilingual;
+  const hasBilingualContent = (story.chapters ?? []).some((ch) =>
+    /^\s*Translation:\s*/im.test(ch.content || ''),
+  );
+  const isBilingualStory =
+    isPreA1OrA1 &&
+    (story.sourceType !== 'imported_text' || hasBilingualContent);
+  const [showBilingual, setShowBilingual] = useState<boolean>(isBilingualStory);
+  const showLineAudio = isBilingualStory || showBilingual;
   const [isSwapped, setIsSwapped] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'read' | 'maintenance'>('read');
   const [maintenanceSubTab, setMaintenanceSubTab] = useState<
@@ -573,8 +579,8 @@ export default function ReaderPanel({
 
   // Sync state if story changes
   useEffect(() => {
-    setShowBilingual(story.cefrLevel === 'A1' || story.cefrLevel === 'Pre-A1');
-  }, [story.cefrLevel]);
+    setShowBilingual(isBilingualStory);
+  }, [isBilingualStory]);
 
   // TTS browser controls hook
   const {
@@ -2500,8 +2506,7 @@ export default function ReaderPanel({
                       (story.chapters?.length ?? 0) === story.totalChapters) &&
                       ((onGenerateGlossary &&
                         (isCreator || isAdmin) &&
-                        story.cefrLevel !== 'A1' &&
-                        story.cefrLevel !== 'Pre-A1' &&
+                        !isBilingualStory &&
                         (story.chapters ?? []).some(
                           (ch) => !ch.vocabulary || ch.vocabulary.length === 0,
                         )) ||
@@ -2512,8 +2517,7 @@ export default function ReaderPanel({
                           {/* Generate Glossary callout — shown when chapters lack vocabulary */}
                           {onGenerateGlossary &&
                             (isCreator || isAdmin) &&
-                            story.cefrLevel !== 'A1' &&
-                            story.cefrLevel !== 'Pre-A1' &&
+                            !isBilingualStory &&
                             (story.chapters ?? []).some(
                               (ch) =>
                                 !ch.vocabulary || ch.vocabulary.length === 0,

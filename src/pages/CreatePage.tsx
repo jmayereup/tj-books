@@ -1,5 +1,6 @@
 import { WifiOff } from 'lucide-react';
 import StoryConfigForm from '../components/StoryConfigForm';
+import type { ImportTextConfig } from '../hooks/useStoryGeneration';
 import type { GenerationLimitData } from '../services/db';
 import type { IUser } from '../services/types';
 
@@ -31,6 +32,7 @@ interface CreateStoryConfig {
 interface CreatePageProps {
   isOnline: boolean;
   handleInitiateStory: (config: CreateStoryConfig) => void;
+  handleImportTextStory?: (config: ImportTextConfig) => void;
   isGenerating: boolean;
   currentUser: IUser | null;
   isPaid: boolean;
@@ -43,6 +45,7 @@ interface CreatePageProps {
 export default function CreatePage({
   isOnline,
   handleInitiateStory,
+  handleImportTextStory,
   isGenerating,
   currentUser,
   isPaid,
@@ -73,6 +76,7 @@ export default function CreatePage({
       ) : (
         <StoryConfigForm
           onSubmit={handleInitiateStory}
+          onImportText={handleImportTextStory}
           isLoading={isGenerating}
           isAdmin={currentUser?.isAdmin === true}
           isPaid={isPaid}

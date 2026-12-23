@@ -514,6 +514,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     glossaryLogs,
     glossaryError,
     handleInitiateStory,
+    handleImportTextStory,
     handleConvertStory,
     handleContinueConversion,
     handleGenerateNextChapter,
@@ -1513,7 +1514,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                 <CreatePage
                   isOnline={isOnline}
                   handleInitiateStory={handleInitiateStory}
-                  isGenerating={isGenerating}
+                  handleImportTextStory={handleImportTextStory}
+                  isGenerating={isGenerating || isAutoGenerating}
                   currentUser={currentUser}
                   isPaid={isPaid}
                   generationLimitData={generationLimitData}
