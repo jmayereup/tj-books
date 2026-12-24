@@ -22,10 +22,6 @@ interface ToastExpandedContentProps {
   autoPlayWord?: boolean;
   setAutoPlayWord?: (enabled: boolean) => void;
   selectedWordRange?: [number, number] | null;
-  canShrinkRight?: boolean;
-  canExtendRight?: boolean;
-  onShrinkRight?: () => void;
-  onExtendRight?: () => void;
   activeHighlight?: StoryHighlight | null;
   onSelectHighlightColor?: (color: HighlightColor) => void;
   onSaveHighlightNote?: (note: string) => void;
@@ -53,10 +49,6 @@ export default function ToastExpandedContent({
   autoPlayWord = true,
   setAutoPlayWord,
   selectedWordRange = null,
-  canShrinkRight = false,
-  canExtendRight = false,
-  onShrinkRight,
-  onExtendRight,
   activeHighlight,
   onSelectHighlightColor,
   onSaveHighlightNote,
@@ -99,10 +91,6 @@ export default function ToastExpandedContent({
               autoPlayWord={autoPlayWord}
               setAutoPlayWord={setAutoPlayWord}
               selectedWordRange={selectedWordRange}
-              canShrinkRight={canShrinkRight}
-              canExtendRight={canExtendRight}
-              onShrinkRight={onShrinkRight}
-              onExtendRight={onExtendRight}
             />
 
             <ToastHighlightSection

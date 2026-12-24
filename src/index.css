@@ -229,3 +229,10 @@
   animation: shimmer-slide 2s infinite ease-in-out;
 }
 
+/* Interactive reader text: prevent native mobile callout & blue selection fighting custom handles */
+.reader-interactive-text {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+

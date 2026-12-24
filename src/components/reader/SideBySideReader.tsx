@@ -23,11 +23,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { IUser } from '../../services/types';
 import { useUIStore } from '../../store/uiStore';
-import type {
-  ReaderLineSpacing,
-  Story,
-  VocabularyTerm,
-} from '../../types';
+import type { ReaderLineSpacing, Story, VocabularyTerm } from '../../types';
 import { formatEditionBadge } from '../../utils/editionUtils';
 import CompareBookPickerModal from './CompareBookPickerModal';
 import FloatingMediaControls from './FloatingMediaControls';
@@ -49,7 +45,10 @@ interface SideBySideReaderProps {
   syncChapters: boolean;
   onSetSyncChapters: (sync: boolean) => void;
   onSwapStories: () => void;
-  onOpenCompareStory: (story: Story, opts?: { preserveSyncChapters?: boolean }) => void;
+  onOpenCompareStory: (
+    story: Story,
+    opts?: { preserveSyncChapters?: boolean },
+  ) => void;
   onCloseCompareStory: () => void;
   onClosePrimaryKeepCompare: () => void;
   onExitReader: () => void;
@@ -272,18 +271,38 @@ export default function SideBySideReader({
     activeAudio && (activeAudio.isSpeaking || activeAudio.isPaused),
   );
 
+  const handleSwitchMobileTab = useCallback(
+    (nextTab: 'left' | 'right') => {
+      if (nextTab === mobileActiveTab) return;
+      if (compareSyncScroll && typeof window !== 'undefined') {
+        const scrollable = Math.max(
+          1,
+          document.documentElement.scrollHeight - window.innerHeight,
+        );
+        const ratio = window.scrollY / scrollable;
+        setMobileActiveTab(nextTab);
+        requestAnimationFrame(() => {
+          const nextScrollable = Math.max(
+            0,
+            document.documentElement.scrollHeight - window.innerHeight,
+          );
+          window.scrollTo({ top: ratio * nextScrollable, behavior: 'auto' });
+        });
+        return;
+      }
+      setMobileActiveTab(nextTab);
+    },
+    [compareSyncScroll, mobileActiveTab],
+  );
+
   const containerHeightClass = isZenMode
-    ? compareMobileLayout === 'stacked'
-      ? 'h-auto lg:h-[calc(100dvh-5.25rem)]'
-      : 'h-[calc(100dvh-8.25rem)] lg:h-[calc(100dvh-5.25rem)]'
-    : compareMobileLayout === 'stacked'
-      ? 'h-auto lg:h-[calc(100dvh-13.5rem)]'
-      : 'h-[calc(100dvh-16rem)] lg:h-[calc(100dvh-13.5rem)]';
+    ? 'h-auto lg:h-[calc(100dvh-5.25rem)]'
+    : 'h-auto lg:h-[calc(100dvh-13.5rem)]';
 
   return (
     <div className={isZenMode ? 'px-2 sm:px-4 py-2 space-y-2' : 'space-y-3'}>
       {/* Top Compare Bar */}
-      <div className="bg-tj-bg-card border border-tj-border-main rounded-2xl p-2 sm:p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+      <div className="bg-tj-bg-card border border-tj-border-main rounded-2xl p-1.5 sm:p-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shadow-xs">
         {/* Left Controls */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -442,12 +461,12 @@ export default function SideBySideReader({
         </div>
       </div>
 
-      {/* Mobile Tabs Switcher (kept mounted below to preserve scroll positions) */}
+      {/* Mobile Tabs Switcher (sticky so it stays accessible after header scrolls away) */}
       {compareMobileLayout === 'tabs' && (
-        <div className="lg:hidden grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-tj-bg-recessed border border-tj-border-main">
+        <div className="lg:hidden sticky top-0 z-30 shadow-xs grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-tj-bg-recessed/95 backdrop-blur-sm border border-tj-border-main">
           <button
             type="button"
-            onClick={() => setMobileActiveTab('left')}
+            onClick={() => handleSwitchMobileTab('left')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold truncate cursor-pointer transition-colors ${
               mobileActiveTab === 'left'
                 ? 'bg-tj-bg-card text-tj-text-main shadow-xs'
@@ -458,7 +477,7 @@ export default function SideBySideReader({
           </button>
           <button
             type="button"
-            onClick={() => setMobileActiveTab('right')}
+            onClick={() => handleSwitchMobileTab('right')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold truncate cursor-pointer transition-colors ${
               mobileActiveTab === 'right'
                 ? 'bg-tj-bg-card text-tj-text-main shadow-xs'
@@ -506,12 +525,13 @@ export default function SideBySideReader({
           onOpenBookPicker={() => setPickerTargetSide('left')}
           onPromoteToFullView={onCloseCompareStory}
           onClosePane={onClosePrimaryKeepCompare}
+          useNaturalScrollOnMobile={compareMobileLayout === 'tabs'}
           className={
             compareMobileLayout === 'tabs'
               ? mobileActiveTab === 'left'
-                ? 'flex h-full'
-                : 'hidden lg:flex h-full'
-              : 'flex h-[46dvh] lg:h-full'
+                ? 'flex lg:h-full'
+                : 'hidden lg:flex lg:h-full'
+              : 'flex h-[47dvh] lg:h-full'
           }
         />
 
@@ -544,22 +564,27 @@ export default function SideBySideReader({
           onOpenBookPicker={() => setPickerTargetSide('right')}
           onPromoteToFullView={onClosePrimaryKeepCompare}
           onClosePane={onCloseCompareStory}
+          useNaturalScrollOnMobile={compareMobileLayout === 'tabs'}
           className={
             compareMobileLayout === 'tabs'
               ? mobileActiveTab === 'right'
-                ? 'flex h-full'
-                : 'hidden lg:flex h-full'
-              : 'flex h-[46dvh] lg:h-full'
+                ? 'flex lg:h-full'
+                : 'hidden lg:flex lg:h-full'
+              : 'flex h-[47dvh] lg:h-full'
           }
         />
       </div>
 
-      {/* Single Shared Translation Toast */}
+      {/* Single Shared On-Demand Translation Drawer */}
       {activeLookup && (
         <TranslationToast
           isOnline={isOnline}
           selectedWord={activeLookup.selectedWord}
           setSelectedWord={activeLookup.setSelectedWord}
+          isOpen={Boolean(
+            activeLookup.selectedWord && activeLookup.isDrawerOpen,
+          )}
+          onClose={activeLookup.clearSelection}
           story={activeLookup.story}
           currentUser={currentUser}
           handleFetchTranslation={() => {
@@ -574,18 +599,12 @@ export default function SideBySideReader({
           onNavigatePrev={activeLookup.onNavigatePrev}
           onNavigateNext={activeLookup.onNavigateNext}
           selectedWordRange={activeLookup.selectedWordRange}
-          canShrinkRight={activeLookup.canShrinkRight}
-          canExtendRight={activeLookup.canExtendRight}
-          onShrinkRight={activeLookup.onShrinkRight}
-          onExtendRight={activeLookup.onExtendRight}
           activeHighlight={activeLookup.activeHighlight}
           onSelectHighlightColor={activeLookup.onSelectHighlightColor}
           onSaveHighlightNote={activeLookup.onSaveHighlightNote}
           onDeleteHighlight={activeLookup.onDeleteHighlight}
           autoPlayWord={activeLookup.autoPlayWord}
           setAutoPlayWord={activeLookup.setAutoPlayWord}
-          isExpanded={activeLookup.isExpanded}
-          setIsExpanded={activeLookup.setIsExpanded}
           onOpenAuth={onOpenAuth}
         />
       )}
@@ -647,9 +666,7 @@ export default function SideBySideReader({
               <div className="flex items-center justify-between border-b border-tj-border-main pb-2.5">
                 <div className="flex items-center gap-2">
                   <Settings2 className="w-4 h-4 text-tj-primary" />
-                  <h3 className="text-sm font-bold">
-                    Shared Reader Settings
-                  </h3>
+                  <h3 className="text-sm font-bold">Shared Reader Settings</h3>
                 </div>
                 <button
                   type="button"
@@ -725,7 +742,12 @@ export default function SideBySideReader({
                 </span>
                 <div className="grid grid-cols-4 gap-1.5">
                   {(
-                    ['tight', 'normal', 'relaxed', 'loose'] as ReaderLineSpacing[]
+                    [
+                      'tight',
+                      'normal',
+                      'relaxed',
+                      'loose',
+                    ] as ReaderLineSpacing[]
                   ).map((spacing) => (
                     <button
                       key={spacing}
@@ -754,7 +776,11 @@ export default function SideBySideReader({
                       { value: 'left', icon: AlignLeft, label: 'Left' },
                       { value: 'center', icon: AlignCenter, label: 'Center' },
                       { value: 'right', icon: AlignRight, label: 'Right' },
-                      { value: 'justify', icon: AlignJustify, label: 'Justify' },
+                      {
+                        value: 'justify',
+                        icon: AlignJustify,
+                        label: 'Justify',
+                      },
                     ] as const
                   ).map(({ value, icon: Icon, label }) => (
                     <button

@@ -14,6 +14,8 @@ export interface SelectedWordData {
 export interface TranslationToastProps {
   selectedWord: SelectedWordData | null;
   setSelectedWord: (word: SelectedWordData | null) => void;
+  isOpen: boolean;
+  onClose: () => void;
   story: Story;
   currentUser: IUser | null;
   handleFetchTranslation: () => void;
@@ -27,10 +29,6 @@ export interface TranslationToastProps {
   onNavigatePrev: () => void;
   onNavigateNext: () => void;
   selectedWordRange?: [number, number] | null;
-  canShrinkRight?: boolean;
-  canExtendRight?: boolean;
-  onShrinkRight?: () => void;
-  onExtendRight?: () => void;
   activeHighlight?: StoryHighlight | null;
   onSelectHighlightColor?: (color: HighlightColor) => void;
   onSaveHighlightNote?: (note: string) => void;
@@ -38,7 +36,5 @@ export interface TranslationToastProps {
   autoPlayWord?: boolean;
   setAutoPlayWord?: (enabled: boolean) => void;
   onResumeChapterFromWord?: () => void;
-  isExpanded?: boolean;
-  setIsExpanded?: (expanded: boolean) => void;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
 }

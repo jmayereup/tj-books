@@ -15,7 +15,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useChapterWordInteraction } from '../../hooks/useChapterWordInteraction';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { useStoryHighlights } from '../../hooks/useStoryHighlights';
@@ -25,8 +25,8 @@ import {
   type Chapter,
   getLanguageCodeFromName,
   getLineHeightMultiplier,
-  hasChapterQuestions,
   type HighlightColor,
+  hasChapterQuestions,
   type Story,
   type VocabularyTerm,
 } from '../../types';
@@ -34,6 +34,10 @@ import { formatEditionBadge } from '../../utils/editionUtils';
 import { countWords } from '../../utils/wordCounter';
 import ChapterQuestions from './ChapterQuestions';
 import InteractiveParagraph from './InteractiveParagraph';
+import TextSelectionOverlay, {
+  type ActiveSelectionCoords,
+  useDesktopWordDragSelect,
+} from './TextSelectionOverlay';
 import type { SelectedWordData } from './toast/types';
 import VocabGlossary from './VocabGlossary';
 
@@ -42,6 +46,8 @@ export interface PaneLookupController {
   story: Story;
   selectedWord: SelectedWordData | null;
   setSelectedWord: (word: SelectedWordData | null) => void;
+  clearSelection: () => void;
+  openTranslationDrawer: (opts?: { autoFetch?: boolean }) => void;
   handleFetchTranslation: (targetLangOverride?: string) => Promise<void>;
   handleSaveWordRecord: () => void;
   handlePlayWord: (word: string) => void;
@@ -52,10 +58,6 @@ export interface PaneLookupController {
   onNavigatePrev: () => void;
   onNavigateNext: () => void;
   selectedWordRange: [number, number] | null;
-  canShrinkRight: boolean;
-  canExtendRight: boolean;
-  onShrinkRight: () => void;
-  onExtendRight: () => void;
   activeHighlight: ReturnType<
     typeof useChapterWordInteraction
   >['activeHighlightForToast'];
@@ -64,8 +66,7 @@ export interface PaneLookupController {
   onDeleteHighlight: () => void;
   autoPlayWord: boolean;
   setAutoPlayWord: (enabled: boolean) => void;
-  isExpanded: boolean;
-  setIsExpanded: (expanded: boolean) => void;
+  isDrawerOpen: boolean;
 }
 
 export interface PaneAudioState {
@@ -113,6 +114,7 @@ interface ReaderPaneProps {
   onOpenBookPicker: () => void;
   onPromoteToFullView: () => void;
   onClosePane: () => void;
+  useNaturalScrollOnMobile?: boolean;
   className?: string;
 }
 
@@ -135,6 +137,7 @@ export default function ReaderPane({
   clearSelectionSignal,
   onNeedPreferredLanguage,
   currentUser,
+  isOnline,
   savedVocab,
   onSaveWord,
   onRemoveWord,
@@ -144,6 +147,7 @@ export default function ReaderPane({
   onOpenBookPicker,
   onPromoteToFullView,
   onClosePane,
+  useNaturalScrollOnMobile = false,
   className = '',
 }: ReaderPaneProps) {
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
@@ -158,6 +162,7 @@ export default function ReaderPane({
   const [isSwapped, setIsSwapped] = useState(false);
   const [showVoiceMenu, setShowVoiceMenu] = useState(false);
   const voiceMenuRef = useRef<HTMLDivElement>(null);
+  const textContainerRef = useRef<HTMLElement>(null);
 
   const safeChapters = story?.chapters ?? [];
   const activeChapter: Chapter | undefined = safeChapters[chapterIdx];
@@ -290,6 +295,7 @@ export default function ReaderPane({
     onSaveWord,
     onRemoveWord,
     onNeedPreferredLanguage,
+    isOnline,
   });
 
   // Clear selection when the other pane becomes active lookup pane
@@ -312,6 +318,8 @@ export default function ReaderPane({
       story,
       selectedWord: interaction.selectedWord,
       setSelectedWord: interaction.setSelectedWord,
+      clearSelection: interaction.clearSelection,
+      openTranslationDrawer: interaction.openTranslationDrawer,
       handleFetchTranslation: interaction.handleFetchTranslation,
       handleSaveWordRecord: interaction.handleSaveWordRecord,
       handlePlayWord: (word) => {
@@ -329,40 +337,32 @@ export default function ReaderPane({
       onNavigatePrev: interaction.handleNavigatePrev,
       onNavigateNext: interaction.handleNavigateNext,
       selectedWordRange: interaction.selectedWordRange,
-      canShrinkRight: interaction.canShrinkRight,
-      canExtendRight: interaction.canExtendRight,
-      onShrinkRight: interaction.handleShrinkRight,
-      onExtendRight: interaction.handleExtendRight,
       activeHighlight: interaction.activeHighlightForToast,
       onSelectHighlightColor: interaction.handleToastHighlightColor,
       onSaveHighlightNote: interaction.handleToastHighlightNote,
       onDeleteHighlight: interaction.handleToastDeleteHighlight,
       autoPlayWord,
       setAutoPlayWord,
-      isExpanded: interaction.isToastExpanded,
-      setIsExpanded: interaction.setIsToastExpanded,
+      isDrawerOpen: interaction.isDrawerOpen,
     });
   }, [
     autoPlayWord,
     interaction.activeHighlightForToast,
-    interaction.canExtendRight,
-    interaction.canShrinkRight,
     interaction.chapterWords.length,
-    interaction.handleExtendRight,
+    interaction.clearSelection,
     interaction.handleFetchTranslation,
     interaction.handleNavigateNext,
     interaction.handleNavigatePrev,
     interaction.handleRemoveWordRecord,
     interaction.handleSaveWordRecord,
-    interaction.handleShrinkRight,
     interaction.handleToastDeleteHighlight,
     interaction.handleToastHighlightColor,
     interaction.handleToastHighlightNote,
+    interaction.isDrawerOpen,
     interaction.isSelectedWordSaved,
-    interaction.isToastExpanded,
+    interaction.openTranslationDrawer,
     interaction.selectedWord,
     interaction.selectedWordRange,
-    interaction.setIsToastExpanded,
     interaction.setSelectedWord,
     isActiveLookupPane,
     onRequestAudioFocus,
@@ -420,7 +420,7 @@ export default function ReaderPane({
     }
   }, [chapterIdx, stopSentenceQueue]);
 
-  // Container-scoped auto-scroll during TTS narration (never calls window.scrollTo)
+  // Auto-scroll during TTS narration (pane-scoped when internally scrollable, window-scoped on mobile tabs)
   useEffect(() => {
     if (!isSpeaking || isPaused || activeParagraphIndex === null) return;
     const container = scrollContainerRef.current;
@@ -429,8 +429,30 @@ export default function ReaderPane({
     const frameId = requestAnimationFrame(() => {
       const targetEl =
         document.getElementById(`${paneId}-active-reading-sentence`) ||
-        document.getElementById(`${paneId}-para-container-${activeParagraphIndex}`);
+        document.getElementById(
+          `${paneId}-para-container-${activeParagraphIndex}`,
+        );
       if (!targetEl) return;
+
+      const isInternallyScrollable =
+        container.scrollHeight > container.clientHeight + 2 &&
+        window.getComputedStyle(container).overflowY !== 'visible';
+
+      if (!isInternallyScrollable) {
+        const targetRect = targetEl.getBoundingClientRect();
+        const headerOffset = 56;
+        if (
+          targetRect.top < headerOffset ||
+          targetRect.bottom > window.innerHeight * 0.78
+        ) {
+          const nextY = window.scrollY + targetRect.top - headerOffset - 16;
+          window.scrollTo({
+            top: Math.max(0, nextY),
+            behavior: 'smooth',
+          });
+        }
+        return;
+      }
 
       const containerRect = container.getBoundingClientRect();
       const targetRect = targetEl.getBoundingClientRect();
@@ -472,12 +494,34 @@ export default function ReaderPane({
 
   const showLineAudio = interaction.isBilingualStory || showBilingual;
 
+  const { onPointerDown: handleTextPointerDown, shouldSuppressClick } =
+    useDesktopWordDragSelect({
+      containerRef: textContainerRef,
+      onActivate: () => onActivateLookup(paneId),
+      onDragPreview: interaction.updateRangePreview,
+      onDragCommit: interaction.commitRangeSelection,
+    });
+
+  const activeSelection = useMemo<ActiveSelectionCoords | null>(() => {
+    if (!interaction.selectedWordRange) return null;
+    const startWord =
+      interaction.chapterWords[interaction.selectedWordRange[0]];
+    const endWord = interaction.chapterWords[interaction.selectedWordRange[1]];
+    if (!startWord || !endWord || startWord.pIdx !== endWord.pIdx) return null;
+    return {
+      pIdx: startWord.pIdx,
+      startWordIdx: startWord.indexInPara,
+      endWordIdx: endWord.indexInPara,
+    };
+  }, [interaction.chapterWords, interaction.selectedWordRange]);
+
   const handleWrappedWordClick = (
     wordClean: string,
     fullParagraph: string,
     pIdx: number,
     wIdx: number,
   ) => {
+    if (shouldSuppressClick()) return;
     onActivateLookup(paneId);
     interaction.handleWordClick(wordClean, fullParagraph, pIdx, wIdx);
   };
@@ -485,15 +529,9 @@ export default function ReaderPane({
   const handleWrappedHighlightClick: typeof interaction.handleHighlightClick = (
     highlight,
   ) => {
+    if (shouldSuppressClick()) return;
     onActivateLookup(paneId);
     interaction.handleHighlightClick(highlight);
-  };
-
-  const handleWrappedTextSelection = () => {
-    const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
-    onActivateLookup(paneId);
-    interaction.handleTextSelection();
   };
 
   const handlePlayParagraph = (pIdx: number, isSpeakingThisPara: boolean) => {
@@ -537,10 +575,14 @@ export default function ReaderPane({
 
   return (
     <div
-      className={`flex flex-col min-w-0 h-full bg-tj-bg-card border border-tj-border-main rounded-xl overflow-hidden shadow-xs ${className}`}
+      className={`flex flex-col min-w-0 ${
+        useNaturalScrollOnMobile
+          ? 'lg:h-full overflow-x-clip lg:overflow-hidden'
+          : 'h-full overflow-hidden'
+      } bg-tj-bg-card border border-tj-border-main rounded-xl shadow-xs ${className}`}
     >
-      {/* Sticky Pane Header */}
-      <div className="shrink-0 bg-tj-bg-card/95 backdrop-blur-sm border-b border-tj-border-main px-3 py-2 flex flex-col gap-2">
+      {/* Pane Header */}
+      <div className="shrink-0 rounded-t-xl bg-tj-bg-card/95 backdrop-blur-sm border-b border-tj-border-main px-3 py-2 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2 min-w-0">
           {/* Book Switcher */}
           <button
@@ -738,8 +780,10 @@ export default function ReaderPane({
       <div
         ref={scrollContainerRef}
         onScroll={onScroll}
-        className={`compare-pane-scroll flex-1 overflow-y-auto px-4 sm:px-6 py-5 relative ${
-          isActiveLookupPane && interaction.selectedWord ? 'pb-56' : 'pb-12'
+        className={`compare-pane-scroll flex-1 ${
+          useNaturalScrollOnMobile ? 'lg:overflow-y-auto' : 'overflow-y-auto'
+        } px-4 sm:px-6 py-5 relative ${
+          isActiveLookupPane && interaction.isDrawerOpen ? 'pb-56' : 'pb-12'
         }`}
       >
         {isLoading || !story ? (
@@ -817,14 +861,13 @@ export default function ReaderPane({
             </div>
 
             {/* Paragraphs */}
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: text selection listener */}
             <section
+              ref={textContainerRef}
               lang={getLanguageCodeFromName(
                 interaction.effectivePrimaryLanguage,
               )}
-              onMouseUp={handleWrappedTextSelection}
-              onTouchEnd={handleWrappedTextSelection}
-              className={`${paragraphSpacingClass} select-text ${useSerif ? 'font-serif' : 'font-sans'}`}
+              onPointerDown={handleTextPointerDown}
+              className={`${paragraphSpacingClass} relative reader-interactive-text ${useSerif ? 'font-serif' : 'font-sans'}`}
               style={{
                 fontSize: `${fontSize}px`,
                 lineHeight: primaryLineHeight,
@@ -985,6 +1028,45 @@ export default function ReaderPane({
                   </div>
                 );
               })}
+
+              <TextSelectionOverlay
+                containerRef={textContainerRef}
+                scrollContainerRef={scrollContainerRef}
+                activeSelection={activeSelection}
+                selectedWord={interaction.selectedWord}
+                languageCode={getLanguageCodeFromName(
+                  interaction.effectivePrimaryLanguage,
+                )}
+                activeHighlight={interaction.activeHighlightForToast}
+                isDrawerOpen={interaction.isDrawerOpen}
+                showPill={isActiveLookupPane && !interaction.isDrawerOpen}
+                currentUser={currentUser}
+                isOnline={isOnline}
+                repositionDeps={[
+                  fontSize,
+                  lineSpacing,
+                  alignment,
+                  showBilingual,
+                  isSwapped,
+                  chapterIdx,
+                  story.id,
+                ]}
+                onDragPreview={interaction.updateRangePreview}
+                onDragCommit={interaction.commitRangeSelection}
+                onSelectHighlightColor={interaction.handleToastHighlightColor}
+                onSaveHighlightNote={interaction.handleToastHighlightNote}
+                onDeleteHighlight={interaction.handleToastDeleteHighlight}
+                onPlayWord={(word) => {
+                  onRequestAudioFocus();
+                  playWord(word);
+                }}
+                onTranslate={() => {
+                  onActivateLookup(paneId);
+                  interaction.openTranslationDrawer({ autoFetch: true });
+                }}
+                onOpenAuth={onOpenAuth}
+                onClearSelection={interaction.clearSelection}
+              />
             </section>
 
             {/* Collapsible Questions */}
@@ -999,7 +1081,9 @@ export default function ReaderPane({
                     chapterNumber={activeChapter.chapterNumber}
                     language={story.language}
                     cefrLevel={story.cefrLevel}
-                    showBilingual={interaction.isBilingualStory && showBilingual}
+                    showBilingual={
+                      interaction.isBilingualStory && showBilingual
+                    }
                     handlePlayWord={(text) => {
                       onRequestAudioFocus();
                       playWord(text);

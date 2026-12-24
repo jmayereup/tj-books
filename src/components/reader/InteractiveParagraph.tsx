@@ -201,7 +201,7 @@ export default function InteractiveParagraph({
       isCode,
     );
 
-    return `${styleConfig.bgClass} ${noteBorder} ${roundedClass} ${paddingClass} mx-0 cursor-pointer transition select-text ${baseWeight}${inlineClasses}`;
+    return `${styleConfig.bgClass} ${noteBorder} ${roundedClass} ${paddingClass} mx-0 cursor-pointer transition select-none ${baseWeight}${inlineClasses}`;
   };
 
   const getWordStyle = (
@@ -214,6 +214,8 @@ export default function InteractiveParagraph({
     isHighlightEnd = true,
     isStrikethrough = false,
     isCode = false,
+    isActiveStart = true,
+    isActiveEnd = true,
   ) => {
     const wordClean = word.toLowerCase().trim();
     const isSaved = savedWordsSet?.has(wordClean);
@@ -243,7 +245,15 @@ export default function InteractiveParagraph({
     }
 
     if (isActive) {
-      return `text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-xs underline decoration-2 decoration-tj-primary underline-offset-4 ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
+      const activeRoundedClass =
+        isActiveStart && isActiveEnd
+          ? 'rounded-xs'
+          : isActiveStart
+            ? 'rounded-l-xs rounded-r-none'
+            : isActiveEnd
+              ? 'rounded-r-xs rounded-l-none'
+              : 'rounded-none';
+      return `text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 ${activeRoundedClass} underline decoration-2 decoration-tj-primary underline-offset-4 px-0 mx-0 cursor-pointer transition ${baseWeight}${inlineClasses} select-none`;
     }
 
     if (highlight) {
@@ -258,16 +268,16 @@ export default function InteractiveParagraph({
       );
     }
     if (isSaved) {
-      return `text-amber-800 dark:text-amber-300 border-b border-amber-500/35 dark:border-amber-400/20 hover:border-amber-600 dark:hover:border-amber-400 ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
+      return `text-amber-800 dark:text-amber-300 border-b border-amber-500/35 dark:border-amber-400/20 hover:border-amber-600 dark:hover:border-amber-400 ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-none`;
     }
     if (isGlossary) {
-      return `text-tj-primary dark:text-tj-primary-hover border-b border-tj-primary-border/60 dark:border-tj-primary-border/30 hover:border-tj-primary dark:hover:border-tj-primary-hover ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
+      return `text-tj-primary dark:text-tj-primary-hover border-b border-tj-primary-border/60 dark:border-tj-primary-border/30 hover:border-tj-primary dark:hover:border-tj-primary-hover ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-none`;
     }
 
     if (isSpaceLess) {
-      return `hover:text-tj-primary px-0 cursor-pointer transition underline decoration-transparent hover:decoration-tj-primary-border${inlineClasses} select-text`;
+      return `hover:text-tj-primary px-0 cursor-pointer transition underline decoration-transparent hover:decoration-tj-primary-border${inlineClasses} select-none`;
     }
-    return `hover:text-tj-primary px-1 -mx-1 cursor-pointer transition ${baseWeight}${inlineClasses} underline decoration-transparent hover:decoration-tj-primary-border select-text`;
+    return `hover:text-tj-primary px-1 -mx-1 cursor-pointer transition ${baseWeight}${inlineClasses} underline decoration-transparent hover:decoration-tj-primary-border select-none`;
   };
 
   let startSegIdx = -1;
@@ -384,6 +394,8 @@ export default function InteractiveParagraph({
           key={seg.key}
           data-active-word={isActive ? 'true' : undefined}
           data-paragraph-index={pIdx}
+          data-word-index={seg.wordIndexInPara}
+          data-highlight-id={seg.highlight?.id}
           onClick={(e) => {
             if (seg.highlight && onHighlightClick) {
               e.stopPropagation();
@@ -411,6 +423,8 @@ export default function InteractiveParagraph({
             seg.isHighlightEnd,
             seg.isStrikethrough,
             seg.isCode,
+            seg.index === startSegIdx,
+            seg.index === endSegIdx,
           )}
         >
           {seg.segment}
@@ -433,6 +447,8 @@ export default function InteractiveParagraph({
         // biome-ignore lint/a11y/useKeyWithClickEvents: highlight segment click listener
         <span
           key={seg.key}
+          data-paragraph-index={pIdx}
+          data-highlight-id={seg.highlight.id}
           onClick={handleClick}
           className={`${highlightClasses} underline decoration-2 decoration-tj-primary underline-offset-4`}
         >
@@ -445,7 +461,7 @@ export default function InteractiveParagraph({
       return (
         <span
           key={seg.key}
-          className={`text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-xs underline decoration-2 decoration-tj-primary underline-offset-4 cursor-pointer ${seg.isBold ? '' : isSpaceLess ? '' : 'font-medium'}${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)} select-text`}
+          className={`text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-none px-0 mx-0 underline decoration-2 decoration-tj-primary underline-offset-4 cursor-pointer ${seg.isBold ? '' : isSpaceLess ? '' : 'font-medium'}${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)} select-none`}
         >
           {seg.segment}
         </span>
@@ -465,7 +481,13 @@ export default function InteractiveParagraph({
       return (
         // biome-ignore lint/a11y/noStaticElementInteractions: highlight segment click listener
         // biome-ignore lint/a11y/useKeyWithClickEvents: highlight segment click listener
-        <span key={seg.key} onClick={handleClick} className={highlightClasses}>
+        <span
+          key={seg.key}
+          data-paragraph-index={pIdx}
+          data-highlight-id={seg.highlight.id}
+          onClick={handleClick}
+          className={highlightClasses}
+        >
           {seg.segment}
         </span>
       );
@@ -478,7 +500,7 @@ export default function InteractiveParagraph({
     return (
       <span
         key={seg.key}
-        className={`select-text${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)}`}
+        className={`select-none${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)}`}
       >
         {seg.segment}
       </span>

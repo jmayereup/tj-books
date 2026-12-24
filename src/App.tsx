@@ -1226,6 +1226,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       {/* HEADER NAVBAR */}
       {!isZenMode && (
         <AppHeader
+          isReading={Boolean(selectedStory)}
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
           setShowSettingsModal={(open) => {
@@ -1310,7 +1311,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
           isZenMode
             ? 'w-full max-w-full px-0 py-0'
             : compareStory || loadingCompareStoryId
-              ? 'max-w-[1600px] mx-auto px-3 sm:px-4 py-4'
+              ? 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2 sm:py-4'
               : 'max-w-7xl mx-auto px-4 py-8'
         }
       >

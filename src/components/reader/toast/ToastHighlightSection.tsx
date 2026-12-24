@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { IUser } from '../../../services/types';
 import type { HighlightColor, StoryHighlight } from '../../../types';
-import { HIGHLIGHT_COLORS } from '../HighlightToolbar';
+import { READER_HIGHLIGHT_COLORS } from '../HighlightToolbar';
 
 interface ToastHighlightSectionProps {
   currentUser: IUser | null;
@@ -49,9 +49,9 @@ export default function ToastHighlightSection({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {/* 5 Color buttons */}
+            {/* 3 Color buttons */}
             <div className="flex items-center gap-1.5 bg-tj-bg-recessed p-1 rounded-xl border border-tj-border-main/50">
-              {HIGHLIGHT_COLORS.map((c) => {
+              {READER_HIGHLIGHT_COLORS.map((c) => {
                 const isSelected = activeHighlight?.color === c.id;
                 return (
                   <button

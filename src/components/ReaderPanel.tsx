@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Fragment,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -23,6 +25,7 @@ import {
   useState,
 } from 'react';
 import { FREE_MODEL_IDS } from '../constants/models';
+import { useChapterWordInteraction } from '../hooks/useChapterWordInteraction';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { useStoryHighlights } from '../hooks/useStoryHighlights';
 import { useAuthStore } from '../store/authStore';
@@ -34,26 +37,15 @@ import {
   getLanguageCodeFromName,
   getLineHeightMultiplier,
   hasChapterQuestions,
-  type HighlightColor,
-  type ReaderLineSpacing,
   type Story,
   type StoryHighlight,
   SUPPORTED_LANGUAGES,
   type VocabularyTerm,
 } from '../types';
 import { cleanMarkdownTitle, parseMarkdownParagraph } from '../utils/markdown';
-import { buildApiHeaders } from '../utils/modelUtils';
 import { canOverrideConversionDefaults } from '../utils/permissionUtils';
-import {
-  limitContextToTenWords,
-  segmentText,
-  stripMarkdown,
-} from '../utils/segmenter';
-import {
-  buildChapterSentences,
-  findSentenceIndexForSelection,
-  getParagraphCleanText,
-} from '../utils/sentenceChunker';
+import { stripMarkdown } from '../utils/segmenter';
+import { findSentenceIndexForSelection } from '../utils/sentenceChunker';
 import { calculateEstimatedUsage } from '../utils/storyEstimation';
 import { countWords } from '../utils/wordCounter';
 import StoryBookCover from './library/StoryBookCover';
@@ -63,15 +55,16 @@ import ChapterNavigationBar from './reader/ChapterNavigationBar';
 import ChapterQuestions from './reader/ChapterQuestions';
 import ChapterSidebar from './reader/ChapterSidebar';
 import FloatingMediaControls from './reader/FloatingMediaControls';
-import HighlightToolbar from './reader/HighlightToolbar';
 import InteractiveParagraph from './reader/InteractiveParagraph';
 import NarrativeMaintenancePanel from './reader/NarrativeMaintenancePanel';
 import PreferredLanguageModal from './reader/PreferredLanguageModal';
+import TextSelectionOverlay, {
+  type ActiveSelectionCoords,
+  useDesktopWordDragSelect,
+} from './reader/TextSelectionOverlay';
 import TranslationToast from './reader/TranslationToast';
 import TTSToolbar from './reader/TTSToolbar';
 import VocabGlossary from './reader/VocabGlossary';
-
-import { Fragment, type ReactNode } from 'react';
 
 function renderFormattedTranslation(text: string): ReactNode {
   const { cleanText, ranges } = parseMarkdownParagraph(text);
@@ -112,60 +105,6 @@ function renderFormattedTranslation(text: string): ReactNode {
   }
 
   return nodes;
-}
-
-/**
- * Slices chapter text starting precisely at the clicked word, preserving natural flow.
- * For space-less Asian languages (Thai, Japanese, Chinese, Lao, Khmer, Burmese), joining
- * segments without injected spaces preserves phonetics and tone rules. For space-separated
- * languages (English, Spanish, etc.), original inter-word spaces and punctuation are preserved.
- */
-function getChapterTextFromWord(
-  startFlatIdx: number,
-  chapterWords: {
-    word: string;
-    paragraphText: string;
-    pIdx: number;
-    indexInPara: number;
-  }[],
-  effectiveDisplayParagraphs: { original: string; translation?: string }[],
-  effectivePrimaryLanguage: string,
-  segmentMatchingSet?: Set<string>,
-): string {
-  if (startFlatIdx < 0 || startFlatIdx >= chapterWords.length) return '';
-  const selectedWordItem = chapterWords[startFlatIdx];
-  if (!selectedWordItem) return '';
-
-  const { pIdx, indexInPara } = selectedWordItem;
-  if (pIdx < 0 || pIdx >= effectiveDisplayParagraphs.length) return '';
-
-  const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
-  const cleanPara = stripMarkdown(effectiveDisplayParagraphs[pIdx].original);
-  const segments = segmentText(cleanPara, targetLangCode, segmentMatchingSet);
-
-  let wordCount = 0;
-  let targetSegIdx = 0;
-  for (let i = 0; i < segments.length; i++) {
-    if (segments[i].isWordLike) {
-      if (wordCount === indexInPara) {
-        targetSegIdx = i;
-        break;
-      }
-      wordCount++;
-    }
-  }
-
-  const currentParaRemainder = segments
-    .slice(targetSegIdx)
-    .map((s) => s.segment)
-    .join('');
-
-  const subsequentParas = effectiveDisplayParagraphs
-    .slice(pIdx + 1)
-    .map((dp) => stripMarkdown(dp.original))
-    .filter(Boolean);
-
-  return [currentParaRemainder, ...subsequentParas].filter(Boolean).join('\n');
 }
 
 // A helper component to trigger scrolling back to the top of the reader panel
@@ -303,6 +242,7 @@ export default function ReaderPanel({
   siblingEditionsCount = 0,
 }: ReaderPanelProps) {
   const readerRef = useRef<HTMLDivElement>(null);
+  const textContainerRef = useRef<HTMLElement>(null);
   const translationTargetLanguage = useUIStore(
     (state) => state.translationTargetLanguage,
   );
@@ -416,10 +356,6 @@ export default function ReaderPanel({
     [story.chapters],
   );
 
-  const [selectedWordRange, setSelectedWordRange] = useState<
-    [number, number] | null
-  >(null);
-
   const [showLanguageModal, setShowLanguageModal] = useState<boolean>(false);
   const [isReaderSettingsOpen, setIsReaderSettingsOpen] =
     useState<boolean>(false);
@@ -445,83 +381,6 @@ export default function ReaderPanel({
       }
     },
   });
-
-  const [highlightToolbarState, setHighlightToolbarState] = useState<{
-    activeHighlight?: StoryHighlight | null;
-    selection?: {
-      text: string;
-      chapterIndex: number;
-      paragraphIndex: number;
-      startOffset: number;
-      endOffset: number;
-    } | null;
-    position: { x: number; y: number } | null;
-  } | null>(null);
-
-  interface DisplayParagraph {
-    original: string;
-    translation?: string;
-  }
-
-  const displayParagraphs = useMemo<DisplayParagraph[]>(() => {
-    if (!activeChapter) return [];
-    const paras = activeChapter.content
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0);
-
-    const displayParas: DisplayParagraph[] = [];
-    for (let i = 0; i < paras.length; i++) {
-      const p = paras[i];
-      if (p.startsWith('Translation:')) {
-        if (displayParas.length > 0) {
-          displayParas[displayParas.length - 1].translation = p.replace(
-            /^Translation:\s*/i,
-            '',
-          );
-        } else {
-          displayParas.push({ original: p });
-        }
-      } else {
-        displayParas.push({ original: p });
-      }
-    }
-    return displayParas;
-  }, [activeChapter]);
-
-  // When the user swaps the primary/translation languages we flip original<->translation
-  // on the displayed paragraphs. Paragraphs without a translation gracefully fall back
-  // to showing the original text in the primary slot (no subtext).
-  const effectiveDisplayParagraphs = useMemo<DisplayParagraph[]>(() => {
-    if (!isSwapped) return displayParagraphs;
-    return displayParagraphs.map((dp) => ({
-      original: dp.translation ?? dp.original,
-      translation: dp.translation ? dp.original : undefined,
-    }));
-  }, [displayParagraphs, isSwapped]);
-
-  // Set of words in the glossary of the active chapter for fast lookup
-  const glossaryWordsSet = useMemo(() => {
-    const vocab = activeChapter?.vocabulary || [];
-    return new Set(vocab.map((v) => v.word.toLowerCase().trim()));
-  }, [activeChapter]);
-
-  // Set of words in the user's saved vocabulary for fast lookup
-  const savedWordsSet = useMemo(() => {
-    return new Set((savedVocab || []).map((v) => v.word.toLowerCase().trim()));
-  }, [savedVocab]);
-
-  // Combined set of all words/phrases to match as single segments (glossary + saved phrases)
-  const segmentMatchingSet = useMemo(() => {
-    const combined = new Set<string>();
-    glossaryWordsSet.forEach((w) => {
-      combined.add(w);
-    });
-    savedWordsSet.forEach((w) => {
-      combined.add(w);
-    });
-    return combined;
-  }, [glossaryWordsSet, savedWordsSet]);
 
   // Reset swap toggle when the story changes (swap only applies to bilingual A1)
   useEffect(() => {
@@ -563,44 +422,6 @@ export default function ReaderPanel({
         : lineSpacing === 'loose'
           ? 'space-y-8'
           : 'space-y-6';
-
-  const chapterWords = useMemo(() => {
-    const words: {
-      word: string;
-      paragraphText: string;
-      pIdx: number;
-      indexInPara: number;
-    }[] = [];
-    if (!activeChapter) return words;
-    const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
-
-    effectiveDisplayParagraphs.forEach((dp, pIdx) => {
-      let indexInPara = 0;
-      const cleanPara = getParagraphCleanText(dp.original);
-      const segments = segmentText(
-        cleanPara,
-        targetLangCode,
-        segmentMatchingSet,
-      );
-      segments.forEach((seg) => {
-        if (seg.isWordLike) {
-          words.push({
-            word: seg.segment,
-            paragraphText: cleanPara,
-            pIdx,
-            indexInPara: indexInPara++,
-          });
-        }
-      });
-    });
-
-    return words;
-  }, [
-    effectiveDisplayParagraphs,
-    effectivePrimaryLanguage,
-    activeChapter,
-    segmentMatchingSet,
-  ]);
 
   const isFreeModel =
     story.model?.endsWith(':free') || FREE_MODEL_IDS.has(story.model || '');
@@ -673,19 +494,95 @@ export default function ReaderPanel({
     clearTtsError,
   } = useSpeechSynthesis(effectivePrimaryLanguage);
 
-  // Clicked word translation toast state
-  const [selectedWord, setSelectedWord] = useState<{
-    word: string;
-    context: string;
-    translation: string;
-    partOfSpeech: string;
-    definition: string;
-    isFetching: boolean;
-    saveSuccess: boolean;
-  } | null>(null);
+  // Unified word, phrase, highlight, and translation interaction hook
+  const interaction = useChapterWordInteraction({
+    story,
+    activeChapter,
+    activeChapterIndex,
+    isSwapped,
+    savedVocab,
+    currentUser,
+    customOpenRouterKey,
+    defaultTranslationModel,
+    addHighlight,
+    updateHighlight,
+    removeHighlight,
+    getHighlightsForParagraph,
+    autoPlayWord,
+    onPlayWord: playWord,
+    onStopSpeech: stopSentenceQueue,
+    isSpeaking,
+    onShowAlert,
+    onSaveWord,
+    onRemoveWord,
+    onNeedPreferredLanguage: () => setShowLanguageModal(true),
+    isOnline,
+  });
 
-  // Toast expansion state (collapsed thin toast vs full details)
-  const [isToastExpanded, setIsToastExpanded] = useState<boolean>(false);
+  const {
+    effectiveDisplayParagraphs,
+    glossaryWordsSet,
+    savedWordsSet,
+    segmentMatchingSet,
+    chapterWords,
+    chapterSentences,
+    selectedWord,
+    setSelectedWord,
+    selectedWordRange,
+    isDrawerOpen,
+    openTranslationDrawer,
+    getPhraseFromRange,
+    updateRangePreview,
+    commitRangeSelection,
+    handleWordClick: rawHandleWordClick,
+    handleHighlightClick: rawHandleHighlightClick,
+    handleNavigatePrev,
+    handleNavigateNext,
+    activeHighlightForToast,
+    handleToastHighlightColor,
+    handleToastHighlightNote,
+    handleToastDeleteHighlight,
+    handleFetchTranslation,
+    handleSaveWordRecord,
+    handleRemoveWordRecord,
+    isSelectedWordSaved,
+    clearSelection,
+  } = interaction;
+
+  const { onPointerDown: handleTextPointerDown, shouldSuppressClick } =
+    useDesktopWordDragSelect({
+      containerRef: textContainerRef,
+      onDragPreview: updateRangePreview,
+      onDragCommit: commitRangeSelection,
+    });
+
+  const activeSelection = useMemo<ActiveSelectionCoords | null>(() => {
+    if (!selectedWordRange) return null;
+    const startWord = chapterWords[selectedWordRange[0]];
+    const endWord = chapterWords[selectedWordRange[1]];
+    if (!startWord || !endWord || startWord.pIdx !== endWord.pIdx) return null;
+    return {
+      pIdx: startWord.pIdx,
+      startWordIdx: startWord.indexInPara,
+      endWordIdx: endWord.indexInPara,
+    };
+  }, [chapterWords, selectedWordRange]);
+
+  const handleWordClick = useCallback(
+    (wordClean: string, fullParagraph: string, pIdx: number, wIdx: number) => {
+      if (shouldSuppressClick()) return;
+      rawHandleWordClick(wordClean, fullParagraph, pIdx, wIdx);
+    },
+    [rawHandleWordClick, shouldSuppressClick],
+  );
+
+  const handleHighlightClick = useCallback(
+    (highlight: StoryHighlight, _position?: { x: number; y: number }) => {
+      if (shouldSuppressClick()) return;
+      rawHandleHighlightClick(highlight);
+    },
+    [rawHandleHighlightClick, shouldSuppressClick],
+  );
 
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
@@ -706,14 +603,12 @@ export default function ReaderPanel({
 
   useEffect(() => {
     setIsEditing(false);
-    setSelectedWord(null);
-    setSelectedWordRange(null);
-  }, [story.id]);
+    clearSelection();
+  }, [story.id, clearSelection]);
 
   useEffect(() => {
-    setSelectedWord(null);
-    setSelectedWordRange(null);
-  }, [activeChapterIndex]);
+    clearSelection();
+  }, [activeChapterIndex, clearSelection]);
 
   // Reset activeTab to 'read' when exiting edit mode
   useEffect(() => {
@@ -736,14 +631,6 @@ export default function ReaderPanel({
       onExit();
     }
   };
-
-  // Unified keyboard navigation is now registered below handleWordClick
-
-  // Build sequential sentence chunks for resilient chapter TTS reading
-  const chapterSentences = useMemo(() => {
-    const langCode = getLanguageCodeFromName(effectivePrimaryLanguage);
-    return buildChapterSentences(effectiveDisplayParagraphs, langCode);
-  }, [effectiveDisplayParagraphs, effectivePrimaryLanguage]);
 
   const activeSentence = useMemo(() => {
     if (
@@ -950,230 +837,10 @@ export default function ReaderPanel({
     }
   };
 
-  const getPhraseFromRange = (
-    startFlatIdx: number,
-    endFlatIdx: number,
-  ): string => {
-    const startWord = chapterWords[startFlatIdx];
-    const endWord = chapterWords[endFlatIdx];
-    if (!startWord || !endWord || startWord.pIdx !== endWord.pIdx) return '';
-
-    const pIdx = startWord.pIdx;
-    const dp = effectiveDisplayParagraphs[pIdx];
-    if (!dp) return '';
-
-    const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
-    const segments = segmentText(
-      getParagraphCleanText(dp.original),
-      targetLangCode,
-      segmentMatchingSet,
-    );
-
-    let phrase = '';
-    let wordIdx = 0;
-    let started = false;
-
-    // Use absolute min and max of indexInPara in case flat indices are out of order
-    const minParaIdx = Math.min(startWord.indexInPara, endWord.indexInPara);
-    const maxParaIdx = Math.max(startWord.indexInPara, endWord.indexInPara);
-
-    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
-      const seg = segments[sIdx];
-      if (seg.isWordLike) {
-        if (wordIdx === minParaIdx) {
-          started = true;
-        }
-        if (started) {
-          phrase += seg.segment;
-        }
-        if (wordIdx === maxParaIdx) {
-          break;
-        }
-        wordIdx++;
-      } else {
-        if (started) {
-          phrase += seg.segment;
-        }
-      }
-    }
-    return phrase;
-  };
-
-  const updateSelectedWordForRange = (
-    startFlatIdx: number,
-    endFlatIdx: number,
-  ) => {
-    const phrase = getPhraseFromRange(startFlatIdx, endFlatIdx);
-    if (!phrase) return;
-
-    if (autoPlayWord) {
-      handlePlayWord(phrase);
-    }
-
-    const lookupWord = phrase.toLowerCase().trim();
-    const savedMatch = (savedVocab || []).find(
-      (v) => v.word.toLowerCase().trim() === lookupWord,
-    );
-    const glossaryMatch = (activeChapter?.vocabulary || []).find(
-      (v) => v.word.toLowerCase().trim() === lookupWord,
-    );
-
-    let translation = '';
-    let partOfSpeech = startFlatIdx !== endFlatIdx ? 'Phrase' : 'Noun';
-    let definition = '';
-
-    if (savedMatch) {
-      const definitionStr = savedMatch.definition || '';
-      const dashIdx = definitionStr.indexOf(' - ');
-      if (dashIdx !== -1) {
-        translation = definitionStr.substring(0, dashIdx).trim();
-        definition = definitionStr.substring(dashIdx + 3).trim();
-      } else {
-        translation = definitionStr.trim();
-      }
-      partOfSpeech = savedMatch.partOfSpeech || partOfSpeech;
-    } else if (glossaryMatch) {
-      const definitionStr = glossaryMatch.definition || '';
-      const dashIdx = definitionStr.indexOf(' - ');
-      if (dashIdx !== -1) {
-        translation = definitionStr.substring(0, dashIdx).trim();
-        definition = definitionStr.substring(dashIdx + 3).trim();
-      } else {
-        translation = definitionStr.trim();
-      }
-      partOfSpeech = glossaryMatch.partOfSpeech || partOfSpeech;
-    }
-
-    const startWord = chapterWords[startFlatIdx];
-    setSelectedWord({
-      word: phrase,
-      context: startWord ? startWord.paragraphText : '',
-      translation,
-      partOfSpeech,
-      definition,
-      isFetching: false,
-      saveSuccess: false,
-    });
-  };
-
-  // Triggered on word click: Pronounces and pops up translation builder
-  const handleWordClick = (
-    _wordClean: string,
-    _fullParagraph: string,
-    pIdx: number,
-    indexInPara: number,
-  ) => {
-    // If chapter narration was currently active, stop it cleanly
-    if (isSpeaking) {
-      handleStopSpeech();
-    }
-
-    setIsToastExpanded(false);
-
-    const clickedFlatIdx = chapterWords.findIndex(
-      (w) => w.pIdx === pIdx && w.indexInPara === indexInPara,
-    );
-    if (clickedFlatIdx === -1) return;
-
-    let newRange: [number, number] | null = [clickedFlatIdx, clickedFlatIdx];
-
-    if (selectedWordRange !== null) {
-      const [start, end] = selectedWordRange;
-      const startWord = chapterWords[start];
-      const clickedWord = chapterWords[clickedFlatIdx];
-
-      // Must be in the same paragraph
-      if (startWord && clickedWord && startWord.pIdx === clickedWord.pIdx) {
-        if (clickedFlatIdx === start && clickedFlatIdx === end) {
-          // Single word clicked again -> Replay audio sound and keep thin toast active
-          setIsToastExpanded(false);
-          const activeWord = chapterWords[clickedFlatIdx];
-          if (activeWord) {
-            handlePlayWord(activeWord.word);
-          }
-          return;
-        } else if (clickedFlatIdx === start) {
-          // Start word clicked again -> Shrink range by unselecting start
-          const updatedRange: [number, number] = [start + 1, end];
-          setSelectedWordRange(updatedRange);
-          updateSelectedWordForRange(updatedRange[0], updatedRange[1]);
-          return;
-        } else if (clickedFlatIdx === end) {
-          // End word clicked again -> Shrink range by unselecting end
-          const updatedRange: [number, number] = [start, end - 1];
-          setSelectedWordRange(updatedRange);
-          updateSelectedWordForRange(updatedRange[0], updatedRange[1]);
-          return;
-        } else if (clickedFlatIdx > start && clickedFlatIdx < end) {
-          // Inside the range clicked -> Collapse selection to just the clicked word
-          const updatedRange: [number, number] = [
-            clickedFlatIdx,
-            clickedFlatIdx,
-          ];
-          setSelectedWordRange(updatedRange);
-          updateSelectedWordForRange(updatedRange[0], updatedRange[1]);
-          return;
-        }
-
-        const proposedStart = Math.min(start, clickedFlatIdx);
-        const proposedEnd = Math.max(end, clickedFlatIdx);
-        const wordCount = proposedEnd - proposedStart + 1;
-        if (wordCount <= 50) {
-          newRange = [proposedStart, proposedEnd];
-        }
-      }
-    }
-
-    setSelectedWordRange(newRange);
-    if (newRange) {
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  };
-
-  const handleNavigateNext = () => {
-    if (
-      selectedWordRange !== null &&
-      selectedWordRange[1] < chapterWords.length - 1
-    ) {
-      const nextIdx = selectedWordRange[1] + 1;
-      const newRange: [number, number] = [nextIdx, nextIdx];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  };
-
-  const handleNavigatePrev = () => {
-    if (selectedWordRange !== null && selectedWordRange[0] > 0) {
-      const prevIdx = selectedWordRange[0] - 1;
-      const newRange: [number, number] = [prevIdx, prevIdx];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  };
-
-  // Reset selectedWordRange when toast closes or when range is out of bounds
+  // Ensure the highlighted / selected word is smoothly scrolled above the translation drawer when it opens
   useEffect(() => {
-    if (selectedWord === null) {
-      setSelectedWordRange(null);
-      setIsToastExpanded(false);
-    } else if (selectedWordRange !== null) {
-      const [start, end] = selectedWordRange;
-      if (
-        start < 0 ||
-        end >= chapterWords.length ||
-        !chapterWords[start] ||
-        !chapterWords[end]
-      ) {
-        setSelectedWordRange(null);
-      }
-    }
-  }, [selectedWord, selectedWordRange, chapterWords]);
+    if (!selectedWord || !isDrawerOpen) return;
 
-  // Ensure the highlighted / selected word is smoothly scrolled well above the bottom toast (showing upcoming lines)
-  useEffect(() => {
-    if (!selectedWord) return;
-
-    // Small delay to allow layout and toast rendering to settle
     const timeoutId = setTimeout(() => {
       const activeEl =
         document.querySelector('[data-active-word="true"]') ||
@@ -1187,11 +854,9 @@ export default function ReaderPanel({
 
       const rect = activeEl.getBoundingClientRect();
       const viewportHeight = window.innerHeight;
-      // Position the active highlighted word around 18% from the top (leaving 4-6 lines visible below it)
       const desiredTop = Math.max(70, Math.min(140, viewportHeight * 0.18));
-      const bottomThreshold = viewportHeight - (isToastExpanded ? 340 : 70); // Clearance above toast
+      const bottomThreshold = viewportHeight - 340;
 
-      // If hidden behind or near the bottom toast, or not scrolled up enough to show subsequent lines
       if (rect.bottom > bottomThreshold || rect.top < 65) {
         const scrollDelta = rect.top - desiredTop;
         window.scrollBy({
@@ -1202,371 +867,7 @@ export default function ReaderPanel({
     }, 80);
 
     return () => clearTimeout(timeoutId);
-  }, [selectedWord, selectedWordRange, chapterWords, isToastExpanded]);
-
-  // Helper checks for range adjustment (up to 50 words)
-  const canExtendLeft =
-    selectedWordRange !== null &&
-    selectedWordRange[0] > 0 &&
-    selectedWordRange[0] < chapterWords.length &&
-    chapterWords[selectedWordRange[0] - 1]?.pIdx ===
-      chapterWords[selectedWordRange[0]]?.pIdx &&
-    selectedWordRange[1] - (selectedWordRange[0] - 1) + 1 <= 50;
-
-  const canShrinkLeft =
-    selectedWordRange !== null && selectedWordRange[0] < selectedWordRange[1];
-
-  const canShrinkRight =
-    selectedWordRange !== null && selectedWordRange[0] < selectedWordRange[1];
-
-  const canExtendRight =
-    selectedWordRange !== null &&
-    selectedWordRange[1] >= 0 &&
-    selectedWordRange[1] < chapterWords.length - 1 &&
-    chapterWords[selectedWordRange[1] + 1]?.pIdx ===
-      chapterWords[selectedWordRange[1]]?.pIdx &&
-    selectedWordRange[1] + 1 - selectedWordRange[0] + 1 <= 50;
-
-  const handleExtendLeft = () => {
-    if (canExtendLeft && selectedWordRange) {
-      const newRange: [number, number] = [
-        selectedWordRange[0] - 1,
-        selectedWordRange[1],
-      ];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  };
-
-  const handleShrinkLeft = () => {
-    if (canShrinkLeft && selectedWordRange) {
-      const newRange: [number, number] = [
-        selectedWordRange[0] + 1,
-        selectedWordRange[1],
-      ];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  };
-
-  const handleShrinkRight = () => {
-    if (canShrinkRight && selectedWordRange) {
-      const newRange: [number, number] = [
-        selectedWordRange[0],
-        selectedWordRange[1] - 1,
-      ];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  };
-
-  const handleExtendRight = () => {
-    if (canExtendRight && selectedWordRange) {
-      const newRange: [number, number] = [
-        selectedWordRange[0],
-        selectedWordRange[1] + 1,
-      ];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  };
-
-  const getOffsetsForWordRange = useCallback(
-    (
-      startFlatIdx: number,
-      endFlatIdx: number,
-    ): { startOffset: number; endOffset: number } | null => {
-      const startWord = chapterWords[startFlatIdx];
-      const endWord = chapterWords[endFlatIdx];
-      if (!startWord || !endWord || startWord.pIdx !== endWord.pIdx)
-        return null;
-
-      const pIdx = startWord.pIdx;
-      const dp = effectiveDisplayParagraphs[pIdx];
-      if (!dp) return null;
-
-      const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
-      const cleanPara = getParagraphCleanText(dp.original);
-      const segments = segmentText(
-        cleanPara,
-        targetLangCode,
-        segmentMatchingSet,
-      );
-
-      const minParaIdx = Math.min(startWord.indexInPara, endWord.indexInPara);
-      const maxParaIdx = Math.max(startWord.indexInPara, endWord.indexInPara);
-
-      let wordIdx = 0;
-      let currPos = 0;
-      let startOffset = 0;
-      let endOffset = dp.original.length;
-      let foundStart = false;
-
-      for (let sIdx = 0; sIdx < segments.length; sIdx++) {
-        const seg = segments[sIdx];
-        const segLen = seg.segment.length;
-        if (seg.isWordLike) {
-          if (wordIdx === minParaIdx && !foundStart) {
-            startOffset = currPos;
-            foundStart = true;
-          }
-          if (wordIdx === maxParaIdx) {
-            endOffset = currPos + segLen;
-            break;
-          }
-          wordIdx++;
-        }
-        currPos += segLen;
-      }
-
-      return { startOffset, endOffset };
-    },
-    [
-      chapterWords,
-      effectiveDisplayParagraphs,
-      effectivePrimaryLanguage,
-      segmentMatchingSet,
-    ],
-  );
-
-  const activeHighlightForToast = useMemo<StoryHighlight | null>(() => {
-    if (!selectedWordRange) return null;
-    const offsets = getOffsetsForWordRange(
-      selectedWordRange[0],
-      selectedWordRange[1],
-    );
-    if (!offsets) return null;
-    const pIdx = chapterWords[selectedWordRange[0]]?.pIdx;
-    if (pIdx === undefined) return null;
-
-    const paraHighlights = getHighlightsForParagraph(activeChapterIndex, pIdx);
-    return (
-      paraHighlights.find(
-        (h) =>
-          (offsets.startOffset >= h.startOffset &&
-            offsets.endOffset <= h.endOffset) ||
-          (h.startOffset >= offsets.startOffset &&
-            h.endOffset <= offsets.endOffset) ||
-          (offsets.startOffset < h.endOffset &&
-            offsets.endOffset > h.startOffset),
-      ) || null
-    );
-  }, [
-    selectedWordRange,
-    getOffsetsForWordRange,
-    chapterWords,
-    getHighlightsForParagraph,
-    activeChapterIndex,
-  ]);
-
-  const handleToastHighlightColor = (color: HighlightColor) => {
-    if (!selectedWordRange || !selectedWord) return;
-    const offsets = getOffsetsForWordRange(
-      selectedWordRange[0],
-      selectedWordRange[1],
-    );
-    if (!offsets) return;
-    const pIdx = chapterWords[selectedWordRange[0]]?.pIdx;
-    if (pIdx === undefined) return;
-
-    if (activeHighlightForToast) {
-      updateHighlight(activeHighlightForToast.id, {
-        color,
-        startOffset: offsets.startOffset,
-        endOffset: offsets.endOffset,
-        text: selectedWord.word,
-      });
-    } else {
-      addHighlight({
-        text: selectedWord.word,
-        chapterIndex: activeChapterIndex,
-        paragraphIndex: pIdx,
-        startOffset: offsets.startOffset,
-        endOffset: offsets.endOffset,
-        color,
-      });
-    }
-  };
-
-  const handleToastHighlightNote = (note: string) => {
-    if (!selectedWordRange || !selectedWord) return;
-    const offsets = getOffsetsForWordRange(
-      selectedWordRange[0],
-      selectedWordRange[1],
-    );
-    if (!offsets) return;
-    const pIdx = chapterWords[selectedWordRange[0]]?.pIdx;
-    if (pIdx === undefined) return;
-
-    if (activeHighlightForToast) {
-      updateHighlight(activeHighlightForToast.id, { note });
-    } else {
-      addHighlight({
-        text: selectedWord.word,
-        chapterIndex: activeChapterIndex,
-        paragraphIndex: pIdx,
-        startOffset: offsets.startOffset,
-        endOffset: offsets.endOffset,
-        color: 'yellow',
-        note,
-      });
-    }
-  };
-
-  const handleToastDeleteHighlight = () => {
-    if (activeHighlightForToast) {
-      removeHighlight(activeHighlightForToast.id);
-    }
-  };
-
-  const handleHighlightClick = (
-    highlight: StoryHighlight,
-    _position?: { x: number; y: number },
-  ) => {
-    const pIdx = highlight.paragraphIndex;
-    const dp = effectiveDisplayParagraphs[pIdx];
-    if (!dp) return;
-
-    const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
-    const segments = segmentText(
-      getParagraphCleanText(dp.original),
-      targetLangCode,
-      segmentMatchingSet,
-    );
-
-    const matchingWords = chapterWords
-      .map((w, idx) => ({ ...w, flatIdx: idx }))
-      .filter((w) => w.pIdx === pIdx);
-
-    let currPos = 0;
-    let wordIdx = 0;
-    const wordSpans: { flatIdx: number; startPos: number; endPos: number }[] =
-      [];
-
-    for (const seg of segments) {
-      const start = currPos;
-      const end = currPos + seg.segment.length;
-      currPos = end;
-      if (seg.isWordLike) {
-        const found = matchingWords.find((mw) => mw.indexInPara === wordIdx);
-        if (found) {
-          wordSpans.push({
-            flatIdx: found.flatIdx,
-            startPos: start,
-            endPos: end,
-          });
-        }
-        wordIdx++;
-      }
-    }
-
-    const overlapping = wordSpans.filter(
-      (ws) =>
-        ws.startPos < highlight.endOffset && ws.endPos > highlight.startOffset,
-    );
-
-    if (overlapping.length > 0) {
-      const firstFlatIdx = overlapping[0].flatIdx;
-      const lastFlatIdx = overlapping[overlapping.length - 1].flatIdx;
-      const newRange: [number, number] = [firstFlatIdx, lastFlatIdx];
-      setSelectedWordRange(newRange);
-      setIsToastExpanded(true);
-      updateSelectedWordForRange(firstFlatIdx, lastFlatIdx);
-    } else {
-      if (autoPlayWord) {
-        handlePlayWord(highlight.text);
-      }
-      setIsToastExpanded(true);
-      setSelectedWord({
-        word: highlight.text,
-        context: getParagraphCleanText(dp.original),
-        translation: '',
-        partOfSpeech: 'Phrase',
-        definition: '',
-        isFetching: false,
-        saveSuccess: false,
-      });
-    }
-  };
-
-  const handleTextSelection = () => {
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0)
-      return;
-    const text = selection.toString().trim();
-    if (!text || text.length < 1) return;
-
-    const range = selection.getRangeAt(0);
-    const startNode = range.startContainer;
-    const paraEl =
-      startNode instanceof HTMLElement
-        ? startNode.closest('p[data-paragraph-index]')
-        : startNode?.parentElement?.closest('p[data-paragraph-index]');
-
-    if (!paraEl) return;
-    const pIdxStr = paraEl.getAttribute('data-paragraph-index');
-    if (pIdxStr === null) return;
-    const pIdx = parseInt(pIdxStr, 10);
-    const dp = effectiveDisplayParagraphs[pIdx];
-    if (!dp) return;
-
-    const matchingWords = chapterWords
-      .map((w, idx) => ({ ...w, flatIdx: idx }))
-      .filter((w) => w.pIdx === pIdx);
-
-    const paraText = paraEl.textContent || '';
-    let startOffset = 0;
-    if (paraEl.contains(range.startContainer)) {
-      const preRange = document.createRange();
-      preRange.selectNodeContents(paraEl);
-      preRange.setEnd(range.startContainer, range.startOffset);
-      startOffset = preRange.toString().length;
-    }
-    const endOffset = startOffset + range.toString().length;
-
-    const wordSpans: { flatIdx: number; startPos: number; endPos: number }[] =
-      [];
-    let searchPos = 0;
-    for (const mw of matchingWords) {
-      const idx = paraText.indexOf(mw.word, searchPos);
-      if (idx !== -1) {
-        const start = idx;
-        const end = idx + mw.word.length;
-        wordSpans.push({
-          flatIdx: mw.flatIdx,
-          startPos: start,
-          endPos: end,
-        });
-        searchPos = end;
-      }
-    }
-
-    const overlapping = wordSpans.filter(
-      (ws) => ws.startPos < endOffset && ws.endPos > startOffset,
-    );
-
-    if (overlapping.length > 0) {
-      const firstFlatIdx = overlapping[0].flatIdx;
-      const lastFlatIdx = overlapping[overlapping.length - 1].flatIdx;
-      setSelectedWordRange([firstFlatIdx, lastFlatIdx]);
-      setIsToastExpanded(true);
-      updateSelectedWordForRange(firstFlatIdx, lastFlatIdx);
-    } else {
-      if (autoPlayWord) {
-        handlePlayWord(text);
-      }
-      setIsToastExpanded(true);
-      setSelectedWord({
-        word: text,
-        context: getParagraphCleanText(dp.original),
-        translation: '',
-        partOfSpeech: 'Phrase',
-        definition: '',
-        isFetching: false,
-        saveSuccess: false,
-      });
-    }
-  };
+  }, [selectedWord, selectedWordRange, chapterWords, isDrawerOpen]);
 
   const handleJumpToHighlight = (highlight: StoryHighlight) => {
     const paraEl = document.getElementById(
@@ -1712,170 +1013,16 @@ export default function ReaderPanel({
     getPhraseFromRange,
   ]);
 
-  // Calls backend to automatically fetch Translation / Definition details via Gemini
-  const handleFetchTranslation = async (targetLangOverride?: string) => {
-    if (!selectedWord) return;
-
-    if (!currentUser) {
-      if (onShowAlert) {
-        onShowAlert(
-          'Sign In Required',
-          'Please sign in to translate words on-the-fly and save them to your vocabulary builder list.',
-          'warning',
-        );
-      } else {
-        alert('Please sign in to translate words on-the-fly.');
-      }
-      return;
-    }
-
-    setSelectedWord((prev) => (prev ? { ...prev, isFetching: true } : null));
-
-    try {
-      const headers = buildApiHeaders(customOpenRouterKey);
-
-      const resolvedTargetLanguage =
-        typeof targetLangOverride === 'string' && targetLangOverride.trim()
-          ? targetLangOverride
-          : useUIStore.getState().translationTargetLanguage || 'English';
-
-      const response = await fetch('/api/translate', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          word: selectedWord.word,
-          language: effectivePrimaryLanguage,
-          context: selectedWord.context,
-          targetLanguage: resolvedTargetLanguage,
-          model: defaultTranslationModel || '~z-ai/glm-flash-latest',
-          userId: currentUser?.uid,
-          userEmail: currentUser?.email,
-        }),
-      });
-
-      if (response.status === 429) {
-        if (onShowAlert) {
-          onShowAlert(
-            'Rate Limit Exceeded',
-            'You are looking up words too quickly. Please slow down and try again in a moment.',
-            'warning',
-          );
-        }
-        throw new Error('Rate limit exceeded');
-      }
-
-      if (!response.ok) {
-        throw new Error('Fallback translating details.');
-      }
-
-      const data = await response.json();
-
-      setSelectedWord((prev) =>
-        prev
-          ? {
-              ...prev,
-              translation: data.translation || '',
-              partOfSpeech: data.partOfSpeech || 'Noun',
-              definition: data.definition || '',
-              isFetching: false,
-            }
-          : null,
-      );
-    } catch (err) {
-      console.error(err);
-      setSelectedWord((prev) =>
-        prev
-          ? { ...prev, isFetching: false, translation: 'Manual Translate' }
-          : null,
-      );
-    }
-  };
-
   const handleLanguageConfirm = (selectedLang: string) => {
     setTranslationTargetLanguage(selectedLang);
     setShowLanguageModal(false);
 
     // Automatically trigger translation lookup now that the target language is set!
-    handleFetchTranslation(selectedLang);
+    void handleFetchTranslation(selectedLang);
   };
 
   const handleLanguageCancel = () => {
     setShowLanguageModal(false);
-  };
-
-  // Prompt for preferred translation language when the toast comes up
-  useEffect(() => {
-    if (selectedWord && translationTargetLanguage === null) {
-      setShowLanguageModal(true);
-    }
-  }, [selectedWord, translationTargetLanguage]);
-
-  const saveDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-
-  useEffect(() => {
-    return () => {
-      if (saveDismissTimerRef.current) {
-        clearTimeout(saveDismissTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleSaveWordRecord = () => {
-    if (!selectedWord || !onSaveWord) return;
-
-    if (!selectedWord.translation.trim()) {
-      if (onShowAlert) {
-        onShowAlert(
-          'Translation Required',
-          'Please enter or fetch a translation before saving.',
-          'warning',
-        );
-      } else {
-        alert('Please entering or fetching a translation before saving.');
-      }
-      return;
-    }
-
-    const langCode = getLanguageCodeFromName(story.language);
-    const smartContext = limitContextToTenWords(
-      selectedWord.context,
-      selectedWord.word,
-      langCode,
-    );
-
-    const newVocab: VocabularyTerm = {
-      word: selectedWord.word,
-      partOfSpeech: selectedWord.partOfSpeech,
-      definition: `${selectedWord.translation} ${selectedWord.definition ? `- ${selectedWord.definition}` : ''}`,
-      contextSentence: smartContext,
-      language: story.language,
-    };
-
-    onSaveWord(newVocab);
-    setSelectedWord((prev) => (prev ? { ...prev, saveSuccess: true } : null));
-
-    // Auto-dismiss inside 1.5 seconds
-    if (saveDismissTimerRef.current) {
-      clearTimeout(saveDismissTimerRef.current);
-    }
-    saveDismissTimerRef.current = setTimeout(() => {
-      setSelectedWord(null);
-      saveDismissTimerRef.current = null;
-    }, 1500);
-  };
-
-  const isSelectedWordSaved = useMemo(() => {
-    if (!selectedWord) return false;
-    return savedWordsSet.has(selectedWord.word.toLowerCase().trim());
-  }, [selectedWord, savedWordsSet]);
-
-  const handleRemoveWordRecord = () => {
-    if (!selectedWord || !onRemoveWord) return;
-    onRemoveWord(selectedWord.word);
-    setSelectedWord(null);
-    setSelectedWordRange(null);
   };
 
   return (
@@ -1941,7 +1088,7 @@ export default function ReaderPanel({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35, ease: 'easeInOut' }}
-            drag={isZenMode ? 'x' : false}
+            drag={isZenMode && !selectedWordRange ? 'x' : false}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.2}
             onDragEnd={(_event, info) => {
@@ -1958,7 +1105,7 @@ export default function ReaderPanel({
               }
             }}
             className={`bg-tj-bg-card text-tj-text-main ${isZenMode ? 'p-6 sm:p-12 md:p-16' : 'p-4 sm:p-6 md:p-8'} ${
-              selectedWord ? 'pb-72 sm:pb-80' : ''
+              isDrawerOpen ? 'pb-72 sm:pb-80' : ''
             } ${
               columnWidth === 'narrow'
                 ? 'max-w-xl'
@@ -2231,12 +1378,11 @@ export default function ReaderPanel({
                   />
                 ) : (
                   <>
-                    {/* biome-ignore lint/a11y/noStaticElementInteractions: text selection listener */}
                     <section
+                      ref={textContainerRef}
                       lang={getLanguageCodeFromName(effectivePrimaryLanguage)}
-                      onMouseUp={handleTextSelection}
-                      onTouchEnd={handleTextSelection}
-                      className={`${paragraphSpacingClass} select-text ${useSerif ? 'font-serif' : 'font-sans'}`}
+                      onPointerDown={handleTextPointerDown}
+                      className={`${paragraphSpacingClass} relative reader-interactive-text ${useSerif ? 'font-serif' : 'font-sans'}`}
                       style={{
                         fontSize: `${fontSize}px`,
                         lineHeight: primaryLineHeight,
@@ -2452,6 +1598,41 @@ export default function ReaderPanel({
                           </div>
                         );
                       })}
+
+                      <TextSelectionOverlay
+                        containerRef={textContainerRef}
+                        activeSelection={activeSelection}
+                        selectedWord={selectedWord}
+                        languageCode={getLanguageCodeFromName(
+                          effectivePrimaryLanguage,
+                        )}
+                        activeHighlight={activeHighlightForToast}
+                        isDrawerOpen={isDrawerOpen}
+                        showPill={!isDrawerOpen}
+                        currentUser={currentUser}
+                        isOnline={isOnline}
+                        repositionDeps={[
+                          fontSize,
+                          lineSpacing,
+                          alignment,
+                          columnWidth,
+                          showBilingual,
+                          isSwapped,
+                          activeChapterIndex,
+                          story.id,
+                        ]}
+                        onDragPreview={updateRangePreview}
+                        onDragCommit={commitRangeSelection}
+                        onSelectHighlightColor={handleToastHighlightColor}
+                        onSaveHighlightNote={handleToastHighlightNote}
+                        onDeleteHighlight={handleToastDeleteHighlight}
+                        onPlayWord={handlePlayWord}
+                        onTranslate={() =>
+                          openTranslationDrawer({ autoFetch: true })
+                        }
+                        onOpenAuth={onOpenAuth}
+                        onClearSelection={clearSelection}
+                      />
                     </section>
 
                     {/* Explicit book completion section */}
@@ -2860,14 +2041,18 @@ export default function ReaderPanel({
         </AnimatePresence>
       </div>
 
-      {/* FLOAT TRANSLATION, HIGHLIGHT AND SAVING TOAST MODAL */}
+      {/* ON-DEMAND TRANSLATION, HIGHLIGHT AND SAVING DRAWER */}
       <TranslationToast
         isOnline={isOnline}
         selectedWord={selectedWord}
         setSelectedWord={setSelectedWord}
+        isOpen={Boolean(selectedWord && isDrawerOpen)}
+        onClose={clearSelection}
         story={story}
         currentUser={currentUser}
-        handleFetchTranslation={() => handleFetchTranslation()}
+        handleFetchTranslation={() => {
+          void handleFetchTranslation();
+        }}
         handleSaveWordRecord={handleSaveWordRecord}
         handlePlayWord={handlePlayWord}
         isSaved={isSelectedWordSaved}
@@ -2880,10 +2065,6 @@ export default function ReaderPanel({
         onNavigatePrev={handleNavigatePrev}
         onNavigateNext={handleNavigateNext}
         selectedWordRange={selectedWordRange}
-        canShrinkRight={canShrinkRight}
-        canExtendRight={canExtendRight}
-        onShrinkRight={handleShrinkRight}
-        onExtendRight={handleExtendRight}
         activeHighlight={activeHighlightForToast}
         onSelectHighlightColor={handleToastHighlightColor}
         onSaveHighlightNote={handleToastHighlightNote}
@@ -2891,8 +2072,6 @@ export default function ReaderPanel({
         autoPlayWord={autoPlayWord}
         setAutoPlayWord={setAutoPlayWord}
         onResumeChapterFromWord={handleResumeChapterFromWord}
-        isExpanded={isToastExpanded}
-        setIsExpanded={setIsToastExpanded}
         onOpenAuth={onOpenAuth}
       />
 
@@ -2912,57 +2091,6 @@ export default function ReaderPanel({
         }
         isZenMode={isZenMode}
       />
-
-      {/* FLOATING HIGHLIGHT & NOTE TOOLBAR */}
-      <AnimatePresence>
-        {highlightToolbarState && (
-          <HighlightToolbar
-            activeHighlight={highlightToolbarState.activeHighlight}
-            selectedText={
-              highlightToolbarState.activeHighlight?.text ||
-              highlightToolbarState.selection?.text ||
-              ''
-            }
-            onSelectColor={handleToastHighlightColor}
-            onSaveNote={handleToastHighlightNote}
-            onDeleteHighlight={handleToastDeleteHighlight}
-            onTranslate={() => {
-              const snippet =
-                highlightToolbarState.activeHighlight?.text ||
-                highlightToolbarState.selection?.text ||
-                '';
-              if (snippet) {
-                const startWord = chapterWords.find((w) =>
-                  w.word
-                    .toLowerCase()
-                    .includes(snippet.toLowerCase().slice(0, 10)),
-                );
-                setSelectedWord({
-                  word: snippet,
-                  context: startWord ? startWord.paragraphText : snippet,
-                  translation: '',
-                  partOfSpeech: '',
-                  definition: '',
-                  isFetching: false,
-                  saveSuccess: false,
-                });
-                handleFetchTranslation();
-              }
-            }}
-            onCopy={() => {
-              const snippet =
-                highlightToolbarState.activeHighlight?.text ||
-                highlightToolbarState.selection?.text ||
-                '';
-              if (snippet) {
-                navigator.clipboard.writeText(snippet);
-              }
-            }}
-            onClose={() => setHighlightToolbarState(null)}
-            isLoggedIn={Boolean(currentUser?.uid || (currentUser as any)?.id)}
-          />
-        )}
-      </AnimatePresence>
 
       {/* PREFERRED LANGUAGE MODAL FOR NEW USERS */}
       <PreferredLanguageModal

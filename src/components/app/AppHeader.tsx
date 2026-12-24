@@ -54,6 +54,7 @@ interface AppHeaderProps {
   onMarkAllNotificationsSeen: () => void;
   onOpenNotificationSettings: () => void;
   onEnablePush: () => Promise<boolean>;
+  isReading?: boolean;
 }
 
 export default function AppHeader({
@@ -81,6 +82,7 @@ export default function AppHeader({
   onMarkAllNotificationsSeen,
   onOpenNotificationSettings,
   onEnablePush,
+  isReading = false,
 }: AppHeaderProps) {
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
   const currentUser = useAuthStore((state) => state.currentUser);
@@ -164,7 +166,11 @@ export default function AppHeader({
   }, [isProfileMenuOpen, isHelpMenuOpen]);
 
   return (
-    <header className="sticky top-0 z-50 bg-tj-bg-main dark:bg-[#121310] border-b border-tj-border-main">
+    <header
+      className={`${
+        isReading ? 'lg:sticky lg:top-0' : 'sticky top-0'
+      } z-50 bg-tj-bg-main dark:bg-[#121310] border-b border-tj-border-main`}
+    >
       {currentUser?.isAdmin === true && pendingFlagCount > 0 && (
         <div className="bg-amber-500 text-slate-950 font-bold px-4 py-2 text-xs flex items-center justify-between shadow-md">
           <div className="flex items-center gap-2">

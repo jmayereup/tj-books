@@ -75,6 +75,7 @@ interface UseChapterWordInteractionOptions {
   onSaveWord?: (word: VocabularyTerm) => void;
   onRemoveWord?: (wordText: string) => void;
   onNeedPreferredLanguage?: () => void;
+  isOnline?: boolean;
 }
 
 export function useChapterWordInteraction({
@@ -98,6 +99,7 @@ export function useChapterWordInteraction({
   onSaveWord,
   onRemoveWord,
   onNeedPreferredLanguage,
+  isOnline = true,
 }: UseChapterWordInteractionOptions) {
   const isPreA1OrA1 = story.cefrLevel === 'Pre-A1' || story.cefrLevel === 'A1';
   const hasBilingualContent = (story.chapters ?? []).some((ch) =>
@@ -186,7 +188,7 @@ export function useChapterWordInteraction({
         if (seg.isWordLike) {
           words.push({
             word: seg.segment,
-            paragraphText: dp.original,
+            paragraphText: cleanPara,
             pIdx,
             indexInPara: indexInPara++,
           });
@@ -207,13 +209,12 @@ export function useChapterWordInteraction({
     return buildChapterSentences(effectiveDisplayParagraphs, langCode);
   }, [effectiveDisplayParagraphs, effectivePrimaryLanguage]);
 
-  const [selectedWord, setSelectedWord] = useState<SelectedWordData | null>(
-    null,
-  );
+  const [selectedWord, setSelectedWordState] =
+    useState<SelectedWordData | null>(null);
   const [selectedWordRange, setSelectedWordRange] = useState<
     [number, number] | null
   >(null);
-  const [isToastExpanded, setIsToastExpanded] = useState<boolean>(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
 
   const saveDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -228,10 +229,32 @@ export function useChapterWordInteraction({
   }, []);
 
   const clearSelection = useCallback(() => {
-    setSelectedWord(null);
+    if (saveDismissTimerRef.current) {
+      clearTimeout(saveDismissTimerRef.current);
+      saveDismissTimerRef.current = null;
+    }
+    setSelectedWordState(null);
     setSelectedWordRange(null);
-    setIsToastExpanded(false);
+    setIsDrawerOpen(false);
   }, []);
+
+  const setSelectedWord = useCallback(
+    (word: SelectedWordData | null) => {
+      if (word === null) {
+        clearSelection();
+      } else {
+        setSelectedWordState(word);
+      }
+    },
+    [clearSelection],
+  );
+
+  // Defensive sync: selection range can never remain highlighted without selectedWord
+  useEffect(() => {
+    if (selectedWord === null && selectedWordRange !== null) {
+      clearSelection();
+    }
+  }, [selectedWord, selectedWordRange, clearSelection]);
 
   useEffect(() => {
     clearSelection();
@@ -247,8 +270,9 @@ export function useChapterWordInteraction({
       if (!dp) return '';
 
       const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
+      const cleanPara = getParagraphCleanText(dp.original);
       const segments = segmentText(
-        dp.original,
+        cleanPara,
         targetLangCode,
         segmentMatchingSet,
       );
@@ -279,14 +303,19 @@ export function useChapterWordInteraction({
     ],
   );
 
-  const updateSelectedWordForRange = useCallback(
-    (startFlatIdx: number, endFlatIdx: number) => {
-      const phrase = getPhraseFromRange(startFlatIdx, endFlatIdx);
-      if (!phrase) return;
+  const findFlatIndex = useCallback(
+    (pIdx: number, wordIdxInPara: number): number => {
+      return chapterWords.findIndex(
+        (w) => w.pIdx === pIdx && w.indexInPara === wordIdxInPara,
+      );
+    },
+    [chapterWords],
+  );
 
-      if (autoPlayWord) {
-        onPlayWord(phrase);
-      }
+  const buildSelectedWordData = useCallback(
+    (startFlatIdx: number, endFlatIdx: number): SelectedWordData | null => {
+      const phrase = getPhraseFromRange(startFlatIdx, endFlatIdx);
+      if (!phrase) return null;
 
       const lookupWord = phrase.toLowerCase().trim();
       const savedMatch = (savedVocab || []).find(
@@ -314,7 +343,7 @@ export function useChapterWordInteraction({
       }
 
       const startWord = chapterWords[startFlatIdx];
-      setSelectedWord({
+      return {
         word: phrase,
         context: startWord ? startWord.paragraphText : '',
         translation,
@@ -322,21 +351,23 @@ export function useChapterWordInteraction({
         definition,
         isFetching: false,
         saveSuccess: false,
-      });
-
-      if (useUIStore.getState().translationTargetLanguage === null) {
-        onNeedPreferredLanguage?.();
-      }
+      };
     },
-    [
-      activeChapter?.vocabulary,
-      autoPlayWord,
-      chapterWords,
-      getPhraseFromRange,
-      onNeedPreferredLanguage,
-      onPlayWord,
-      savedVocab,
-    ],
+    [activeChapter?.vocabulary, chapterWords, getPhraseFromRange, savedVocab],
+  );
+
+  const updateSelectedWordForRange = useCallback(
+    (startFlatIdx: number, endFlatIdx: number, opts?: { play?: boolean }) => {
+      const data = buildSelectedWordData(startFlatIdx, endFlatIdx);
+      if (!data) return;
+
+      if (opts?.play !== false && autoPlayWord) {
+        onPlayWord(data.word);
+      }
+
+      setSelectedWordState(data);
+    },
+    [autoPlayWord, buildSelectedWordData, onPlayWord],
   );
 
   const handleWordClick = useCallback(
@@ -350,60 +381,26 @@ export function useChapterWordInteraction({
         onStopSpeech();
       }
 
-      setIsToastExpanded(false);
-
-      const clickedFlatIdx = chapterWords.findIndex(
-        (w) => w.pIdx === pIdx && w.indexInPara === indexInPara,
-      );
+      const clickedFlatIdx = findFlatIndex(pIdx, indexInPara);
       if (clickedFlatIdx === -1) return;
 
-      let newRange: [number, number] | null = [clickedFlatIdx, clickedFlatIdx];
-
-      if (selectedWordRange !== null) {
-        const [start, end] = selectedWordRange;
-        const startWord = chapterWords[start];
-        const clickedWord = chapterWords[clickedFlatIdx];
-
-        if (startWord && clickedWord && startWord.pIdx === clickedWord.pIdx) {
-          if (clickedFlatIdx === start && clickedFlatIdx === end) {
-            const activeWord = chapterWords[clickedFlatIdx];
-            if (activeWord) onPlayWord(activeWord.word);
-            return;
-          }
-          if (clickedFlatIdx === start) {
-            const updated: [number, number] = [start + 1, end];
-            setSelectedWordRange(updated);
-            updateSelectedWordForRange(updated[0], updated[1]);
-            return;
-          }
-          if (clickedFlatIdx === end) {
-            const updated: [number, number] = [start, end - 1];
-            setSelectedWordRange(updated);
-            updateSelectedWordForRange(updated[0], updated[1]);
-            return;
-          }
-          if (clickedFlatIdx > start && clickedFlatIdx < end) {
-            const updated: [number, number] = [clickedFlatIdx, clickedFlatIdx];
-            setSelectedWordRange(updated);
-            updateSelectedWordForRange(updated[0], updated[1]);
-            return;
-          }
-
-          const proposedStart = Math.min(start, clickedFlatIdx);
-          const proposedEnd = Math.max(end, clickedFlatIdx);
-          if (proposedEnd - proposedStart + 1 <= 50) {
-            newRange = [proposedStart, proposedEnd];
-          }
-        }
+      if (
+        selectedWordRange !== null &&
+        selectedWordRange[0] === clickedFlatIdx &&
+        selectedWordRange[1] === clickedFlatIdx
+      ) {
+        const activeWord = chapterWords[clickedFlatIdx];
+        if (activeWord) onPlayWord(activeWord.word);
+        return;
       }
 
-      setSelectedWordRange(newRange);
-      if (newRange) {
-        updateSelectedWordForRange(newRange[0], newRange[1]);
-      }
+      setIsDrawerOpen(false);
+      setSelectedWordRange([clickedFlatIdx, clickedFlatIdx]);
+      updateSelectedWordForRange(clickedFlatIdx, clickedFlatIdx);
     },
     [
       chapterWords,
+      findFlatIndex,
       isSpeaking,
       onPlayWord,
       onStopSpeech,
@@ -412,59 +409,54 @@ export function useChapterWordInteraction({
     ],
   );
 
+  const updateRangePreview = useCallback(
+    (pIdx: number, startWordInPara: number, endWordInPara: number) => {
+      const minIdx = Math.min(startWordInPara, endWordInPara);
+      const maxIdx = Math.max(startWordInPara, endWordInPara);
+      const startFlat = findFlatIndex(pIdx, minIdx);
+      const endFlat = findFlatIndex(pIdx, maxIdx);
+      if (startFlat === -1 || endFlat === -1) return;
+      if (endFlat - startFlat + 1 > 50) return;
+
+      setSelectedWordRange([startFlat, endFlat]);
+      updateSelectedWordForRange(startFlat, endFlat, { play: false });
+    },
+    [findFlatIndex, updateSelectedWordForRange],
+  );
+
+  const commitRangeSelection = useCallback(
+    (pIdx: number, startWordInPara: number, endWordInPara: number) => {
+      const minIdx = Math.min(startWordInPara, endWordInPara);
+      const maxIdx = Math.max(startWordInPara, endWordInPara);
+      const startFlat = findFlatIndex(pIdx, minIdx);
+      const endFlat = findFlatIndex(pIdx, maxIdx);
+      if (startFlat === -1 || endFlat === -1) return;
+
+      const clampedEnd = Math.min(endFlat, startFlat + 49);
+      setSelectedWordRange([startFlat, clampedEnd]);
+      updateSelectedWordForRange(startFlat, clampedEnd, { play: true });
+    },
+    [findFlatIndex, updateSelectedWordForRange],
+  );
+
   const handleNavigateNext = useCallback(() => {
     if (
       selectedWordRange !== null &&
       selectedWordRange[1] < chapterWords.length - 1
     ) {
       const nextIdx = selectedWordRange[1] + 1;
-      const newRange: [number, number] = [nextIdx, nextIdx];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
+      setSelectedWordRange([nextIdx, nextIdx]);
+      updateSelectedWordForRange(nextIdx, nextIdx);
     }
   }, [chapterWords.length, selectedWordRange, updateSelectedWordForRange]);
 
   const handleNavigatePrev = useCallback(() => {
     if (selectedWordRange !== null && selectedWordRange[0] > 0) {
       const prevIdx = selectedWordRange[0] - 1;
-      const newRange: [number, number] = [prevIdx, prevIdx];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
+      setSelectedWordRange([prevIdx, prevIdx]);
+      updateSelectedWordForRange(prevIdx, prevIdx);
     }
   }, [selectedWordRange, updateSelectedWordForRange]);
-
-  const canShrinkRight =
-    selectedWordRange !== null && selectedWordRange[0] < selectedWordRange[1];
-
-  const canExtendRight =
-    selectedWordRange !== null &&
-    selectedWordRange[1] >= 0 &&
-    selectedWordRange[1] < chapterWords.length - 1 &&
-    chapterWords[selectedWordRange[1] + 1]?.pIdx ===
-      chapterWords[selectedWordRange[1]]?.pIdx &&
-    selectedWordRange[1] + 1 - selectedWordRange[0] + 1 <= 50;
-
-  const handleShrinkRight = useCallback(() => {
-    if (canShrinkRight && selectedWordRange) {
-      const newRange: [number, number] = [
-        selectedWordRange[0],
-        selectedWordRange[1] - 1,
-      ];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  }, [canShrinkRight, selectedWordRange, updateSelectedWordForRange]);
-
-  const handleExtendRight = useCallback(() => {
-    if (canExtendRight && selectedWordRange) {
-      const newRange: [number, number] = [
-        selectedWordRange[0],
-        selectedWordRange[1] + 1,
-      ];
-      setSelectedWordRange(newRange);
-      updateSelectedWordForRange(newRange[0], newRange[1]);
-    }
-  }, [canExtendRight, selectedWordRange, updateSelectedWordForRange]);
 
   const getOffsetsForWordRange = useCallback(
     (
@@ -644,8 +636,9 @@ export function useChapterWordInteraction({
       if (!dp) return;
 
       const targetLangCode = getLanguageCodeFromName(effectivePrimaryLanguage);
+      const cleanPara = getParagraphCleanText(dp.original);
       const segments = segmentText(
-        dp.original,
+        cleanPara,
         targetLangCode,
         segmentMatchingSet,
       );
@@ -685,18 +678,17 @@ export function useChapterWordInteraction({
           ws.endPos > highlight.startOffset,
       );
 
+      setIsDrawerOpen(false);
+
       if (overlapping.length > 0) {
         const firstFlatIdx = overlapping[0].flatIdx;
         const lastFlatIdx = overlapping[overlapping.length - 1].flatIdx;
         setSelectedWordRange([firstFlatIdx, lastFlatIdx]);
-        setIsToastExpanded(true);
-        updateSelectedWordForRange(firstFlatIdx, lastFlatIdx);
+        updateSelectedWordForRange(firstFlatIdx, lastFlatIdx, { play: false });
       } else {
-        if (autoPlayWord) onPlayWord(highlight.text);
-        setIsToastExpanded(true);
-        setSelectedWord({
+        setSelectedWordState({
           word: highlight.text,
-          context: dp.original,
+          context: cleanPara,
           translation: '',
           partOfSpeech: 'Phrase',
           definition: '',
@@ -706,95 +698,13 @@ export function useChapterWordInteraction({
       }
     },
     [
-      autoPlayWord,
       chapterWords,
       effectiveDisplayParagraphs,
       effectivePrimaryLanguage,
-      onPlayWord,
       segmentMatchingSet,
       updateSelectedWordForRange,
     ],
   );
-
-  const handleTextSelection = useCallback(() => {
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
-      return;
-    }
-    const text = selection.toString().trim();
-    if (!text) return;
-
-    const range = selection.getRangeAt(0);
-    const startNode = range.startContainer;
-    const paraEl =
-      startNode instanceof HTMLElement
-        ? startNode.closest('p[data-paragraph-index]')
-        : startNode?.parentElement?.closest('p[data-paragraph-index]');
-
-    if (!paraEl) return;
-    const pIdxStr = paraEl.getAttribute('data-paragraph-index');
-    if (pIdxStr === null) return;
-    const pIdx = parseInt(pIdxStr, 10);
-    const dp = effectiveDisplayParagraphs[pIdx];
-    if (!dp) return;
-
-    const matchingWords = chapterWords
-      .map((w, idx) => ({ ...w, flatIdx: idx }))
-      .filter((w) => w.pIdx === pIdx);
-
-    const paraText = paraEl.textContent || '';
-    let startOffset = 0;
-    if (paraEl.contains(range.startContainer)) {
-      const preRange = document.createRange();
-      preRange.selectNodeContents(paraEl);
-      preRange.setEnd(range.startContainer, range.startOffset);
-      startOffset = preRange.toString().length;
-    }
-    const endOffset = startOffset + range.toString().length;
-
-    const wordSpans: { flatIdx: number; startPos: number; endPos: number }[] =
-      [];
-    let searchPos = 0;
-    for (const mw of matchingWords) {
-      const idx = paraText.indexOf(mw.word, searchPos);
-      if (idx !== -1) {
-        const start = idx;
-        const end = idx + mw.word.length;
-        wordSpans.push({ flatIdx: mw.flatIdx, startPos: start, endPos: end });
-        searchPos = end;
-      }
-    }
-
-    const overlapping = wordSpans.filter(
-      (ws) => ws.startPos < endOffset && ws.endPos > startOffset,
-    );
-
-    if (overlapping.length > 0) {
-      const firstFlatIdx = overlapping[0].flatIdx;
-      const lastFlatIdx = overlapping[overlapping.length - 1].flatIdx;
-      setSelectedWordRange([firstFlatIdx, lastFlatIdx]);
-      setIsToastExpanded(true);
-      updateSelectedWordForRange(firstFlatIdx, lastFlatIdx);
-    } else {
-      if (autoPlayWord) onPlayWord(text);
-      setIsToastExpanded(true);
-      setSelectedWord({
-        word: text,
-        context: dp.original,
-        translation: '',
-        partOfSpeech: 'Phrase',
-        definition: '',
-        isFetching: false,
-        saveSuccess: false,
-      });
-    }
-  }, [
-    autoPlayWord,
-    chapterWords,
-    effectiveDisplayParagraphs,
-    onPlayWord,
-    updateSelectedWordForRange,
-  ]);
 
   const handleFetchTranslation = useCallback(
     async (targetLangOverride?: string) => {
@@ -809,7 +719,9 @@ export function useChapterWordInteraction({
         return;
       }
 
-      setSelectedWord((prev) => (prev ? { ...prev, isFetching: true } : null));
+      setSelectedWordState((prev) =>
+        prev ? { ...prev, isFetching: true } : null,
+      );
 
       try {
         const headers = buildApiHeaders(customOpenRouterKey);
@@ -846,7 +758,7 @@ export function useChapterWordInteraction({
         }
 
         const data = await response.json();
-        setSelectedWord((prev) =>
+        setSelectedWordState((prev) =>
           prev
             ? {
                 ...prev,
@@ -859,7 +771,7 @@ export function useChapterWordInteraction({
         );
       } catch (err) {
         console.error(err);
-        setSelectedWord((prev) =>
+        setSelectedWordState((prev) =>
           prev
             ? { ...prev, isFetching: false, translation: 'Manual Translate' }
             : null,
@@ -872,6 +784,32 @@ export function useChapterWordInteraction({
       defaultTranslationModel,
       effectivePrimaryLanguage,
       onShowAlert,
+      selectedWord,
+    ],
+  );
+
+  const openTranslationDrawer = useCallback(
+    (opts?: { autoFetch?: boolean }) => {
+      setIsDrawerOpen(true);
+      if (
+        opts?.autoFetch !== false &&
+        selectedWord &&
+        !selectedWord.translation.trim() &&
+        currentUser &&
+        isOnline
+      ) {
+        if (useUIStore.getState().translationTargetLanguage === null) {
+          onNeedPreferredLanguage?.();
+        } else {
+          void handleFetchTranslation();
+        }
+      }
+    },
+    [
+      currentUser,
+      handleFetchTranslation,
+      isOnline,
+      onNeedPreferredLanguage,
       selectedWord,
     ],
   );
@@ -903,16 +841,24 @@ export function useChapterWordInteraction({
     };
 
     onSaveWord(newVocab);
-    setSelectedWord((prev) => (prev ? { ...prev, saveSuccess: true } : null));
+    setSelectedWordState((prev) =>
+      prev ? { ...prev, saveSuccess: true } : null,
+    );
 
     if (saveDismissTimerRef.current) {
       clearTimeout(saveDismissTimerRef.current);
     }
     saveDismissTimerRef.current = setTimeout(() => {
-      setSelectedWord(null);
+      clearSelection();
       saveDismissTimerRef.current = null;
     }, 1500);
-  }, [effectivePrimaryLanguage, onSaveWord, onShowAlert, selectedWord]);
+  }, [
+    clearSelection,
+    effectivePrimaryLanguage,
+    onSaveWord,
+    onShowAlert,
+    selectedWord,
+  ]);
 
   const isSelectedWordSaved = useMemo(() => {
     if (!selectedWord) return false;
@@ -942,17 +888,16 @@ export function useChapterWordInteraction({
     setSelectedWord,
     selectedWordRange,
     setSelectedWordRange,
-    isToastExpanded,
-    setIsToastExpanded,
+    isDrawerOpen,
+    setIsDrawerOpen,
+    openTranslationDrawer,
+    getPhraseFromRange,
+    updateRangePreview,
+    commitRangeSelection,
     handleWordClick,
-    handleTextSelection,
     handleHighlightClick,
     handleNavigatePrev,
     handleNavigateNext,
-    canShrinkRight,
-    canExtendRight,
-    handleShrinkRight,
-    handleExtendRight,
     activeHighlightForToast,
     handleToastHighlightColor,
     handleToastHighlightNote,

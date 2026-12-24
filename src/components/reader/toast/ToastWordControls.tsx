@@ -21,10 +21,6 @@ interface ToastWordControlsProps {
   autoPlayWord?: boolean;
   setAutoPlayWord?: (enabled: boolean) => void;
   selectedWordRange?: [number, number] | null;
-  canShrinkRight?: boolean;
-  canExtendRight?: boolean;
-  onShrinkRight?: () => void;
-  onExtendRight?: () => void;
 }
 
 export default function ToastWordControls({
@@ -40,10 +36,6 @@ export default function ToastWordControls({
   autoPlayWord = true,
   setAutoPlayWord,
   selectedWordRange = null,
-  canShrinkRight = false,
-  canExtendRight = false,
-  onShrinkRight,
-  onExtendRight,
 }: ToastWordControlsProps) {
   return (
     <>
@@ -144,10 +136,10 @@ export default function ToastWordControls({
           )}
         </div>
 
-        {/* Range adjustment controls: intuitive 2-button stepper (+ More / - Less) */}
+        {/* Phrase count badge (selection range is adjusted with drag handles) */}
         {selectedWordRange && (
-          <div className="flex items-center gap-1 bg-tj-bg-recessed p-0.5 rounded-lg border border-tj-border-main/60 shrink-0">
-            <span className="text-[10px] md:text-[11px] text-slate-500 dark:text-slate-400 font-medium px-1 select-none">
+          <div className="flex items-center bg-tj-bg-recessed px-2 py-0.5 rounded-lg border border-tj-border-main/60 shrink-0">
+            <span className="text-[10px] md:text-[11px] text-slate-500 dark:text-slate-400 font-medium select-none">
               Phrase:{' '}
               <strong className="text-tj-text-main font-bold font-mono">
                 {selectedWordRange[1] - selectedWordRange[0] + 1 === 1
@@ -155,30 +147,6 @@ export default function ToastWordControls({
                   : `${selectedWordRange[1] - selectedWordRange[0] + 1} words`}
               </strong>
             </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onShrinkRight?.();
-              }}
-              disabled={!canShrinkRight}
-              className="px-1.5 py-0.5 bg-tj-bg-card hover:bg-tj-bg-recessed disabled:opacity-30 disabled:cursor-not-allowed text-tj-text-main border border-tj-border-main/50 rounded-md cursor-pointer transition-colors shadow-2xs text-[10px] md:text-[11px] font-semibold select-none flex items-center gap-0.5"
-              title="Remove last word (- Less)"
-            >
-              <span>− Less</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onExtendRight?.();
-              }}
-              disabled={!canExtendRight}
-              className="px-1.5 py-0.5 bg-tj-bg-card hover:bg-tj-bg-recessed disabled:opacity-30 disabled:cursor-not-allowed text-tj-text-main border border-tj-border-main/50 rounded-md cursor-pointer transition-colors shadow-2xs text-[10px] md:text-[11px] font-semibold select-none flex items-center gap-0.5"
-              title="Add next word (+ More)"
-            >
-              <span>+ More</span>
-            </button>
           </div>
         )}
       </div>

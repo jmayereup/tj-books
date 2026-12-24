@@ -63,6 +63,8 @@ export const HIGHLIGHT_COLORS: {
   },
 ];
 
+export const READER_HIGHLIGHT_COLORS = HIGHLIGHT_COLORS.slice(0, 3);
+
 export const HIGHLIGHT_STYLE_MAP: Record<
   string,
   { bgClass: string; borderClass: string }
