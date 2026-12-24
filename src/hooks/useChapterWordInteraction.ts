@@ -10,6 +10,7 @@ import {
   type StoryHighlight,
   type VocabularyTerm,
 } from '../types';
+import { PARAGRAPH_SPLIT_REGEX } from '../utils/markdown';
 import { buildApiHeaders } from '../utils/modelUtils';
 import { limitContextToTenWords, segmentText } from '../utils/segmenter';
 import {
@@ -124,7 +125,7 @@ export function useChapterWordInteraction({
   const displayParagraphs = useMemo<DisplayParagraph[]>(() => {
     if (!activeChapter) return [];
     const paras = activeChapter.content
-      .split(/\n+/)
+      .split(PARAGRAPH_SPLIT_REGEX)
       .map((p) => p.trim())
       .filter((p) => p.length > 0);
 

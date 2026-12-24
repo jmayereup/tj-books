@@ -375,13 +375,41 @@ function packUnitsByWordCount(
     const words = countWords(trimmed, language);
 
     if (words > safeTarget * 1.6) {
-      const sentences = splitIntoSentences(trimmed, language);
-      for (let i = 0; i < sentences.length; i++) {
-        units.push({
-          text: sentences[i],
-          words: countWords(sentences[i], language),
-          breakAfter: i === sentences.length - 1 ? '\n\n' : ' ',
-        });
+      if (trimmed.includes('\n')) {
+        const lines = trimmed
+          .split(/\n+/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+          const line = lines[lIdx];
+          const lineBreakAfter = lIdx === lines.length - 1 ? '\n\n' : '\n';
+          const lineWords = countWords(line, language);
+          if (lineWords > safeTarget * 1.6) {
+            const sentences = splitIntoSentences(line, language);
+            for (let i = 0; i < sentences.length; i++) {
+              units.push({
+                text: sentences[i],
+                words: countWords(sentences[i], language),
+                breakAfter: i === sentences.length - 1 ? lineBreakAfter : ' ',
+              });
+            }
+          } else {
+            units.push({
+              text: line,
+              words: lineWords,
+              breakAfter: lineBreakAfter,
+            });
+          }
+        }
+      } else {
+        const sentences = splitIntoSentences(trimmed, language);
+        for (let i = 0; i < sentences.length; i++) {
+          units.push({
+            text: sentences[i],
+            words: countWords(sentences[i], language),
+            breakAfter: i === sentences.length - 1 ? '\n\n' : ' ',
+          });
+        }
       }
     } else {
       units.push({ text: trimmed, words, breakAfter: '\n\n' });
@@ -492,9 +520,13 @@ export function splitTextIntoChapters(
     };
   }
 
-  const paragraphs = normalized
+  const blankLineBlocks = normalized
     .split(/\n\s*\n/)
     .filter((p) => p.trim().length > 0);
+  const paragraphs =
+    blankLineBlocks.length === 1 && normalized.includes('\n')
+      ? normalized.split(/\n+/).filter((p) => p.trim().length > 0)
+      : blankLineBlocks;
   const effectiveStrategy: SplitStrategy =
     strategy === 'chapter_count' ? 'chapter_count' : 'word_count';
 

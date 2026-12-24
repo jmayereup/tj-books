@@ -7,6 +7,7 @@ import {
 import { getStoryCoverUrl } from '../utils/coverUtils';
 import {
   cleanMarkdownTitle,
+  PARAGRAPH_SPLIT_REGEX,
   parseMarkdownParagraph,
   renderMarkdownParagraphHtml,
   renderStyledTextSegmentsHtml,
@@ -237,7 +238,7 @@ export function useExport(options: UseExportOptions) {
           </h2>
           <div style="font-size: 16px; text-align: justify; margin-bottom: 16px;">
             ${ch.content
-              .split(/\n+/)
+              .split(PARAGRAPH_SPLIT_REGEX)
               .map((p) => {
                 const trimmed = p.trim();
                 if (!trimmed) return '';

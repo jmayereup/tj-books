@@ -7,6 +7,7 @@ import {
 import { getStoryCoverUrls } from './coverUtils';
 import {
   cleanMarkdownTitle,
+  PARAGRAPH_SPLIT_REGEX,
   parseMarkdownParagraph,
   renderMarkdownParagraphHtml,
   renderStyledTextSegmentsHtml,
@@ -562,7 +563,7 @@ a.glossary-backlink {
 
     // Split text into lines/paragraphs safely
     const paragraphLines = chapter.content
-      .split(/\n+/)
+      .split(PARAGRAPH_SPLIT_REGEX)
       .map((p) => p.trim())
       .filter((p) => p.length > 0);
 

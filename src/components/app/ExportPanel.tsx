@@ -9,7 +9,11 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Story } from '../../types';
-import { cleanMarkdownTitle, stripMarkdown } from '../../utils/markdown';
+import {
+  cleanMarkdownTitle,
+  PARAGRAPH_SPLIT_REGEX,
+  stripMarkdown,
+} from '../../utils/markdown';
 
 interface ExportPanelProps {
   selectedStory: Story;
@@ -312,7 +316,9 @@ export default function ExportPanel({
                               <p className="text-[7.5px] leading-[1.3] text-justify text-black/85 dark:text-white/85 line-clamp-4">
                                 {stripMarkdown(
                                   (selectedStory.chapters ??
-                                    [])[0]?.content.split(/\n+/)[0] || '',
+                                    [])[0]?.content.split(
+                                    PARAGRAPH_SPLIT_REGEX,
+                                  )[0] || '',
                                 ) || 'No content available.'}
                               </p>
                             </div>

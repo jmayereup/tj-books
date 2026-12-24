@@ -33,6 +33,30 @@ export interface ParsedMarkdownParagraph {
 export const HORIZONTAL_RULE_PATTERN =
   /^(?:\*(?:\s*\*){2,}|-(?:\s*-){2,}|_(?:\s*_){2,}|•(?:\s*•){2,})$/;
 
+/**
+ * Matches one or more standard or Unicode line/paragraph separators:
+ * CRLF, CR, LF, LS (\u2028), PS (\u2029), VT (\u000B), FF (\u000C), NEL (\u0085).
+ */
+export const PARAGRAPH_SPLIT_REGEX =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional handling of VT (\u000B) and FF (\u000C) paragraph breaks
+  /(?:\r\n|\r|\n|\u2028|\u2029|\u000B|\u000C|\u0085)+/;
+
+/**
+ * Normalizes standard and Unicode line/paragraph separators to LF (\n) or
+ * blank-line paragraph breaks (\n\n).
+ */
+export function normalizeLineBreaks(text: string): string {
+  if (!text) return '';
+  return (
+    text
+      .replace(/\r\n/g, '\n')
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional handling of FF (\u000C) paragraph breaks
+      .replace(/[\u2029\u000C]/g, '\n\n')
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional handling of VT (\u000B) line breaks
+      .replace(/[\r\u2028\u000B\u0085]/g, '\n')
+  );
+}
+
 const WORD_CHAR_REGEX = /[\p{L}\p{N}]/u;
 const ESCAPABLE_CHAR_REGEX = /[\\`*_{}[\]()#+\-.!~|<>:]/;
 
@@ -434,10 +458,7 @@ export function cleanMarkdownTitle(title: string): string {
  */
 export function stripMarkdown(text: string): string {
   if (!text) return '';
-  let normalized = text
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n');
+  let normalized = normalizeLineBreaks(text.replace(/^\uFEFF/, ''));
 
   normalized = normalized.replace(YAML_FRONTMATTER_REGEX, '');
   normalized = normalized
@@ -474,11 +495,10 @@ export function preprocessImportedMarkdown(rawText: string): {
 } {
   if (!rawText) return { text: '' };
 
-  let text = rawText
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(/[ \t]+\n/g, '\n');
+  let text = normalizeLineBreaks(rawText.replace(/^\uFEFF/, '')).replace(
+    /[ \t]+\n/g,
+    '\n',
+  );
 
   let frontmatterTitle: string | undefined;
   const fmMatch = text.match(YAML_FRONTMATTER_REGEX);

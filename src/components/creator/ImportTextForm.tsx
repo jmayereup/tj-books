@@ -22,9 +22,10 @@ import {
   SUPPORTED_LANGUAGES,
   WRITING_TYPE_GENRES,
 } from '../../types';
+import { extractClipboardText } from '../../utils/clipboardText';
+import { PARAGRAPH_SPLIT_REGEX, stripMarkdown } from '../../utils/markdown';
 import { getModelThinkingSupport } from '../../utils/modelUtils';
 import { getRecommendedWordCount } from '../../utils/storyEstimation';
-import { stripMarkdown } from '../../utils/markdown';
 import {
   MAX_IMPORT_CHAPTERS,
   MAX_IMPORT_CHARS,
@@ -206,6 +207,35 @@ export default function ImportTextForm({
     };
     reader.readAsText(file);
     e.target.value = '';
+  };
+
+  const handleTextareaPaste = (
+    e: React.ClipboardEvent<HTMLTextAreaElement>,
+  ) => {
+    const rawPlain = e.clipboardData.getData('text/plain');
+    const rawHtml = e.clipboardData.getData('text/html');
+    const { text: processed, usedHtml } = extractClipboardText(
+      rawPlain,
+      rawHtml,
+    );
+    const normalizedRaw = rawPlain.replace(/\r\n/g, '\n');
+
+    if (!usedHtml && processed === normalizedRaw) {
+      return;
+    }
+
+    e.preventDefault();
+    const target = e.currentTarget;
+    const start = target.selectionStart ?? rawText.length;
+    const end = target.selectionEnd ?? rawText.length;
+    const nextValue = rawText.slice(0, start) + processed + rawText.slice(end);
+    setRawText(nextValue);
+    if (formError) setFormError('');
+
+    const nextCursor = start + processed.length;
+    requestAnimationFrame(() => {
+      target.setSelectionRange(nextCursor, nextCursor);
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -443,6 +473,7 @@ export default function ImportTextForm({
             setRawText(e.target.value);
             if (formError) setFormError('');
           }}
+          onPaste={handleTextareaPaste}
           rows={10}
           placeholder="Paste your story, article, or book text here. Headings like 'Chapter 1', '# Title', or '***' will be detected automatically."
           className="w-full p-3.5 rounded-xl border border-tj-border-main bg-tj-bg-card text-tj-text-main text-sm placeholder:text-tj-text-muted/50 focus:border-tj-primary focus:outline-none focus:ring-1 focus:ring-tj-primary resize-y font-sans leading-relaxed"
@@ -765,6 +796,9 @@ export default function ImportTextForm({
                     .replace(/\s+/g, ' ')
                     .trim();
                   const snippet = plainSnippet.slice(0, 110);
+                  const paraCount = ch.content
+                    .split(PARAGRAPH_SPLIT_REGEX)
+                    .filter((p) => p.trim().length > 0).length;
                   return (
                     <div
                       key={ch.chapterNumber}
@@ -786,8 +820,11 @@ export default function ImportTextForm({
                           placeholder="Auto-generate title"
                           className="flex-1 min-w-0 px-2 py-1 rounded-lg border border-tj-border-main bg-tj-bg-recessed/50 text-xs text-tj-text-main focus:border-tj-primary focus:outline-none"
                         />
-                        <span className="text-[10px] font-mono text-tj-text-muted shrink-0">
-                          {ch.wordCount}w
+                        <span
+                          className="text-[10px] font-mono text-tj-text-muted shrink-0"
+                          title={`${paraCount} paragraph${paraCount === 1 ? '' : 's'}`}
+                        >
+                          {ch.wordCount}w · {paraCount}¶
                         </span>
                       </div>
                       <p className="text-[11px] text-tj-text-muted truncate">
