@@ -602,7 +602,7 @@ export default function SettingsModal({
                       Push Notifications (This Device)
                     </span>
                     <span className="text-[10px] text-tj-text-muted">
-                      Receive streak reminders &amp; new book alerts even when
+                      Receive daily streak reminders even when the app is
                       closed.
                     </span>
                   </div>
@@ -719,22 +719,6 @@ export default function SettingsModal({
                         </select>
                       </div>
                     )}
-
-                    <label className="flex items-center justify-between gap-2 cursor-pointer">
-                      <span className="text-xs font-medium text-tj-text-main">
-                        New Books Push Alerts
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={notificationPrefs.newBooksPushEnabled}
-                        onChange={(e) => {
-                          void onUpdateNotificationPrefs({
-                            newBooksPushEnabled: e.target.checked,
-                          });
-                        }}
-                        className="w-4 h-4 accent-tj-primary cursor-pointer"
-                      />
-                    </label>
 
                     {onSendTestPush && (
                       <div className="pt-1 flex items-center justify-between gap-2">

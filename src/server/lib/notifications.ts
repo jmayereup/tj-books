@@ -330,149 +330,6 @@ export async function runStreakReminderSweep(): Promise<void> {
   }
 }
 
-const inMemoryNotifiedStories = new Set<string>();
-const NEW_BOOK_MAX_AGE_MS = 48 * 60 * 60 * 1000;
-
-export async function notifyNewBookPublished(story: {
-  id: string;
-  title?: string;
-  language?: string;
-  cefrLevel?: string;
-  creatorId?: string;
-  createdAt?: string;
-  isPublic?: boolean;
-  isCompleted?: boolean;
-  copyrightFlag?: boolean;
-  notifiedAt?: string;
-}): Promise<void> {
-  if (!isWebPushConfigured()) return;
-  if (!story?.id) return;
-  if (story.isPublic === false || !story.isCompleted || story.copyrightFlag) {
-    return;
-  }
-  if (story.notifiedAt || inMemoryNotifiedStories.has(story.id)) return;
-
-  if (story.createdAt) {
-    const createdMs = new Date(story.createdAt).getTime();
-    if (
-      !Number.isNaN(createdMs) &&
-      Date.now() - createdMs > NEW_BOOK_MAX_AGE_MS
-    ) {
-      return;
-    }
-  }
-
-  inMemoryNotifiedStories.add(story.id);
-
-  try {
-    await ensureAdminAuth();
-
-    // Mark story notifiedAt immediately so restarts do not duplicate notifications
-    try {
-      await pb.collection('stories').update(story.id, {
-        notifiedAt: new Date().toISOString(),
-      });
-    } catch {
-      // Ignore if notifiedAt field hasn't been migrated yet; in-memory set still protects this process
-    }
-
-    const storyLang = (story.language || '').trim().toLowerCase();
-    const storyLevel = (story.cefrLevel || '').trim().toLowerCase();
-    if (!storyLang) return;
-
-    const users = await pb.collection('users').getFullList({
-      filter: 'notificationPrefs != ""',
-      fields: 'id,notificationPrefs',
-    });
-
-    const targetUsers = users.filter((user: any) => {
-      if (story.creatorId && user.id === story.creatorId) return false;
-      const prefs = parseJsonField<UserNotificationPreferences>(
-        user.notificationPrefs,
-      );
-      if (!prefs) return false;
-      if (!prefs.pushEnabled || prefs.newBooksPushEnabled === false) {
-        return false;
-      }
-      const studyLangs = Array.isArray(prefs.studyLanguages)
-        ? prefs.studyLanguages.map((l) => l.trim().toLowerCase())
-        : [];
-      if (!studyLangs.includes(storyLang)) return false;
-
-      const studyLevels = Array.isArray(prefs.studyLevels)
-        ? prefs.studyLevels.map((lvl) => lvl.trim().toLowerCase())
-        : [];
-      if (
-        studyLevels.length > 0 &&
-        storyLevel &&
-        !studyLevels.includes(storyLevel)
-      ) {
-        return false;
-      }
-      return true;
-    });
-
-    if (targetUsers.length === 0) return;
-
-    const levelLabel = story.cefrLevel ? ` (${story.cefrLevel})` : '';
-    const payload: PushPayload = {
-      title: `New ${story.language}${levelLabel} Book!`,
-      body: story.title || 'A new graded reader is now available.',
-      url: `/book/${story.id}`,
-      tag: `new-book-${story.id}`,
-    };
-
-    await Promise.all(
-      targetUsers.map((user: any) => sendPushToUser(user.id, payload)),
-    );
-  } catch (err) {
-    console.error(
-      `[Notifications] Error sending new-book push for ${story.id}:`,
-      err,
-    );
-  }
-}
-
-let isCatchupSweepRunning = false;
-
-export async function runNewBooksCatchupSweep(): Promise<void> {
-  if (!isWebPushConfigured() || isCatchupSweepRunning) return;
-  isCatchupSweepRunning = true;
-
-  try {
-    await ensureAdminAuth();
-    const cutoffIso = new Date(Date.now() - NEW_BOOK_MAX_AGE_MS).toISOString();
-    const recentStories = await pb.collection('stories').getFullList({
-      filter: `isPublic = true && isCompleted = true && copyrightFlag != true && notifiedAt = "" && created >= "${cutoffIso}"`,
-      fields:
-        'id,title,language,cefrLevel,creatorId,createdAt,created,isPublic,isCompleted,copyrightFlag,notifiedAt',
-    });
-
-    for (const story of recentStories) {
-      await notifyNewBookPublished({
-        id: story.id,
-        title: story.title,
-        language: story.language,
-        cefrLevel: story.cefrLevel,
-        creatorId: story.creatorId,
-        createdAt: story.createdAt || story.created,
-        isPublic: story.isPublic !== false,
-        isCompleted: story.isCompleted === true,
-        copyrightFlag: story.copyrightFlag === true,
-        notifiedAt: story.notifiedAt,
-      });
-    }
-  } catch (err) {
-    // Gracefully ignore if notifiedAt column doesn't exist yet before migration
-    console.warn(
-      '[Notifications] New books catchup sweep skipped/failed:',
-      err,
-    );
-  } finally {
-    isCatchupSweepRunning = false;
-  }
-}
-
 let schedulerStarted = false;
 
 export function initNotificationSchedulers(): void {
@@ -487,12 +344,11 @@ export function initNotificationSchedulers(): void {
   }
 
   console.log(
-    '[Notifications] Web Push schedulers initialized (15-minute interval).',
+    '[Notifications] Web Push streak reminder scheduler initialized (15-minute interval).',
   );
 
   const runAll = () => {
     void runStreakReminderSweep();
-    void runNewBooksCatchupSweep();
   };
 
   setTimeout(runAll, 60 * 1000);

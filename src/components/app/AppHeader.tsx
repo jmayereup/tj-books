@@ -1,15 +1,22 @@
 import {
   AlertTriangle,
+  BookMarked,
+  ChevronDown,
+  ChevronUp,
   Crown,
   FileText,
   Flag,
   Flame,
+  Grid,
   HelpCircle,
+  Highlighter,
   Info,
+  Layers,
   LogOut,
   Mail,
   Moon,
   Pencil,
+  PlusCircle,
   Settings,
   Shield,
   Sun,
@@ -36,9 +43,28 @@ interface AppHeaderProps {
   handleLogin: () => void;
   handleLogout: () => void;
   setSelectedStory: (story: Story | null) => void;
+  activeTab?:
+    | 'browse'
+    | 'bookshelf'
+    | 'notes'
+    | 'create'
+    | 'practice'
+    | 'admin'
+    | 'about';
   setActiveTab: (
-    tab: 'browse' | 'bookshelf' | 'create' | 'practice' | 'admin' | 'about',
+    tab:
+      | 'browse'
+      | 'bookshelf'
+      | 'notes'
+      | 'create'
+      | 'practice'
+      | 'admin'
+      | 'about',
   ) => void;
+  storiesCount?: number;
+  bookshelfCount?: number;
+  savedVocabCount?: number;
+  notesCount?: number;
   streakData: UserStreakData | null;
   onOpenStreakDashboard: () => void;
   pendingFlagCount?: number;
@@ -55,6 +81,9 @@ interface AppHeaderProps {
   onOpenNotificationSettings: () => void;
   onEnablePush: () => Promise<boolean>;
   isReading?: boolean;
+  isDesktopCollapsed?: boolean;
+  onToggleDesktopCollapse?: () => void;
+  showFloatingExpandTab?: boolean;
 }
 
 export default function AppHeader({
@@ -66,7 +95,12 @@ export default function AppHeader({
   handleLogin,
   handleLogout,
   setSelectedStory,
+  activeTab = 'browse',
   setActiveTab,
+  storiesCount = 0,
+  bookshelfCount = 0,
+  savedVocabCount = 0,
+  notesCount = 0,
   streakData,
   onOpenStreakDashboard,
   pendingFlagCount = 0,
@@ -83,6 +117,9 @@ export default function AppHeader({
   onOpenNotificationSettings,
   onEnablePush,
   isReading = false,
+  isDesktopCollapsed = false,
+  onToggleDesktopCollapse,
+  showFloatingExpandTab = false,
 }: AppHeaderProps) {
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
   const currentUser = useAuthStore((state) => state.currentUser);
@@ -94,6 +131,11 @@ export default function AppHeader({
   const [newUsername, setNewUsername] = useState('');
   const [isSavingUsername, setIsSavingUsername] = useState(false);
   const [usernameError, setUsernameError] = useState('');
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const helpMenuRef = useRef<HTMLDivElement>(null);
@@ -166,11 +208,12 @@ export default function AppHeader({
   }, [isProfileMenuOpen, isHelpMenuOpen]);
 
   return (
-    <header
-      className={`${
-        isReading ? 'lg:sticky lg:top-0' : 'sticky top-0'
-      } z-50 bg-tj-bg-main dark:bg-[#121310] border-b border-tj-border-main`}
-    >
+    <>
+      <header
+        className={`${isDesktopCollapsed ? 'lg:hidden ' : ''}${
+          isReading ? 'lg:sticky lg:top-0' : 'sticky top-0'
+        } z-50 bg-tj-bg-main dark:bg-[#121310] border-b border-tj-border-main`}
+      >
       {currentUser?.isAdmin === true && pendingFlagCount > 0 && (
         <div className="bg-amber-500 text-slate-950 font-bold px-4 py-2 text-xs flex items-center justify-between shadow-md">
           <div className="flex items-center gap-2">
@@ -190,12 +233,12 @@ export default function AppHeader({
           </button>
         </div>
       )}
-      <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 py-2.5 lg:py-2 flex items-center justify-between gap-3">
         {/* biome-ignore lint/a11y/useSemanticElements: logo wrapper contains block-level headings and must be a div */}
         <div
           role="button"
           tabIndex={0}
-          className="flex items-center gap-2.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tj-primary focus-visible:ring-offset-2 rounded"
+          className="flex items-center gap-2.5 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tj-primary focus-visible:ring-offset-2 rounded"
           onClick={() => {
             setSelectedStory(null);
             setActiveTab('browse');
@@ -230,7 +273,147 @@ export default function AppHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* INLINE DESKTOP NAVIGATION (merged into single bar on lg+) */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden lg:flex items-center gap-1 min-w-0 select-none"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedStory(null);
+              setActiveTab('browse');
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer shrink-0 border font-sans ${
+              activeTab === 'browse'
+                ? 'bg-tj-mint text-tj-text-main border-tj-success/50 font-bold'
+                : 'text-tj-text-muted hover:bg-tj-bg-recessed hover:text-tj-text-main border-transparent font-semibold bg-transparent'
+            }`}
+          >
+            <Grid className="w-3.5 h-3.5 shrink-0" />
+            <span>Library</span>
+            <span className="text-[10px] font-mono text-tj-text-muted/80">
+              {storiesCount}
+            </span>
+          </button>
+
+          {mounted && !!currentUser && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedStory(null);
+                setActiveTab('bookshelf');
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer shrink-0 border font-sans ${
+                activeTab === 'bookshelf'
+                  ? 'bg-tj-mint text-tj-text-main border-tj-success/50 font-bold'
+                  : 'text-tj-text-muted hover:bg-tj-bg-recessed hover:text-tj-text-main border-transparent font-semibold bg-transparent'
+              }`}
+            >
+              <BookMarked className="w-3.5 h-3.5 shrink-0" />
+              <span>Bookshelf</span>
+              <span className="text-[10px] font-mono text-tj-text-muted/80">
+                {bookshelfCount}
+              </span>
+            </button>
+          )}
+
+          {mounted && !!currentUser && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedStory(null);
+                setActiveTab('notes');
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer shrink-0 border font-sans ${
+                activeTab === 'notes'
+                  ? 'bg-tj-mint text-tj-text-main border-tj-success/50 font-bold'
+                  : 'text-tj-text-muted hover:bg-tj-bg-recessed hover:text-tj-text-main border-transparent font-semibold bg-transparent'
+              }`}
+            >
+              <Highlighter className="w-3.5 h-3.5 shrink-0" />
+              <span>Notes</span>
+              {notesCount > 0 && (
+                <span className="text-[10px] font-mono text-tj-text-muted/80">
+                  {notesCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedStory(null);
+              setActiveTab('create');
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer shrink-0 border font-sans ${
+              activeTab === 'create'
+                ? 'bg-tj-mint text-tj-text-main border-tj-success/50 font-bold'
+                : 'text-tj-text-muted hover:bg-tj-bg-recessed hover:text-tj-text-main border-transparent font-semibold bg-transparent'
+            }`}
+          >
+            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>Create</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedStory(null);
+              setActiveTab('practice');
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer shrink-0 border font-sans ${
+              activeTab === 'practice'
+                ? 'bg-tj-mint text-tj-text-main border-tj-success/50 font-bold'
+                : 'text-tj-text-muted hover:bg-tj-bg-recessed hover:text-tj-text-main border-transparent font-semibold bg-transparent'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span>Vocab</span>
+            {savedVocabCount > 0 && (
+              <span className="text-[10px] font-mono text-tj-text-muted/80">
+                {savedVocabCount}
+              </span>
+            )}
+          </button>
+
+          {mounted && currentUser?.isAdmin === true && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedStory(null);
+                setActiveTab('admin');
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer shrink-0 border font-sans ${
+                activeTab === 'admin'
+                  ? 'bg-tj-mint text-tj-text-main border-tj-success/50 font-bold'
+                  : 'text-tj-text-muted hover:bg-tj-bg-recessed hover:text-tj-text-main border-transparent font-semibold bg-transparent'
+              }`}
+            >
+              <Shield className="w-3.5 h-3.5 shrink-0" />
+              <span>Admin</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedStory(null);
+              setActiveTab('about');
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg transition-all cursor-pointer shrink-0 border font-sans ${
+              activeTab === 'about'
+                ? 'bg-tj-mint text-tj-text-main border-tj-success/50 font-bold'
+                : 'text-tj-text-muted hover:bg-tj-bg-recessed hover:text-tj-text-main border-transparent font-semibold bg-transparent'
+            }`}
+          >
+            <Info className="w-3.5 h-3.5 shrink-0" />
+            <span>About</span>
+          </button>
+        </nav>
+
+        <div className="flex items-center gap-2 shrink-0">
           {/* Reading Streak Flame — only rendered in header if unmet today */}
           {currentUser && !isStreakMetToday && (
             <button
@@ -586,8 +769,33 @@ export default function AppHeader({
               </div>
             </div>
           )}
+          {onToggleDesktopCollapse && (
+            <button
+              type="button"
+              onClick={onToggleDesktopCollapse}
+              className="hidden lg:flex h-8 w-8 rounded-lg border border-tj-border-main/80 text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed items-center justify-center cursor-pointer transition-colors"
+              title="Collapse top bar"
+              aria-label="Collapse top bar"
+            >
+              <ChevronUp className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
-    </header>
+      </header>
+
+      {isDesktopCollapsed && showFloatingExpandTab && onToggleDesktopCollapse && (
+        <button
+          type="button"
+          onClick={onToggleDesktopCollapse}
+          className="hidden lg:flex fixed top-2 right-4 z-50 items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-tj-bg-card/95 backdrop-blur-md border border-tj-border-main shadow-md text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed cursor-pointer transition-colors"
+          title="Expand top bar"
+          aria-label="Expand top bar"
+        >
+          <img src="/tj-logo.svg" alt="" className="w-4 h-4 rounded-xs" />
+          <ChevronDown className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </>
   );
 }

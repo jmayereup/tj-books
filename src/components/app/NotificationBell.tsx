@@ -290,7 +290,7 @@ export default function NotificationBell({
               <div className="flex items-center gap-2 min-w-0">
                 <Sparkles className="w-3.5 h-3.5 text-tj-primary shrink-0" />
                 <span className="text-[11px] text-tj-text-muted truncate">
-                  Get streak &amp; book push alerts
+                  Get daily streak push reminders
                 </span>
               </div>
               <button

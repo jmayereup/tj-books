@@ -69,7 +69,7 @@ export default function AppNav({
   const showAdmin = currentUser?.isAdmin === true;
 
   return (
-    <nav className="bg-tj-bg-main dark:bg-[#121310] border-b border-tj-border-main py-2 sm:py-3 px-4">
+    <nav className="lg:hidden bg-tj-bg-main dark:bg-[#121310] border-b border-tj-border-main py-2 sm:py-3 px-4">
       <div className="max-w-7xl mx-auto select-none">
         {/* DESKTOP VIEW NAV BAR (sm and up) */}
         <div className="hidden sm:flex items-center gap-1 sm:gap-2 overflow-x-auto">

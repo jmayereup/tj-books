@@ -60,7 +60,6 @@ function buildDefaultPrefs(
     inAppNewBooksEnabled: true,
     pushEnabled: false,
     streakReminderEnabled: true,
-    newBooksPushEnabled: true,
     reminderHour: 19,
     timezone: detectBrowserTimezone(),
     lastSeenNewBooksAt: new Date(

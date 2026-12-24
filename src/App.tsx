@@ -93,6 +93,12 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
   const setAuthChecking = useAuthStore((state) => state.setAuthChecking);
 
   const isOnline = useUIStore((state) => state.isOnline);
+  const desktopHeaderCollapsed = useUIStore(
+    (state) => state.desktopHeaderCollapsed,
+  );
+  const setDesktopHeaderCollapsed = useUIStore(
+    (state) => state.setDesktopHeaderCollapsed,
+  );
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
   const setCustomOpenRouterKey = useUIStore(
     (state) => state.setCustomOpenRouterKey,
@@ -1227,6 +1233,18 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       {!isZenMode && (
         <AppHeader
           isReading={Boolean(selectedStory)}
+          activeTab={activeTab}
+          storiesCount={visibleStories.length}
+          bookshelfCount={bookshelfStories.length}
+          savedVocabCount={savedVocab.length}
+          notesCount={notesCount}
+          isDesktopCollapsed={desktopHeaderCollapsed}
+          onToggleDesktopCollapse={() =>
+            setDesktopHeaderCollapsed(!desktopHeaderCollapsed)
+          }
+          showFloatingExpandTab={
+            !Boolean(selectedStory && (compareStory || loadingCompareStoryId))
+          }
           darkMode={darkMode}
           toggleDarkMode={toggleDarkMode}
           setShowSettingsModal={(open) => {
@@ -1311,8 +1329,12 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
           isZenMode
             ? 'w-full max-w-full px-0 py-0'
             : compareStory || loadingCompareStoryId
-              ? 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2 sm:py-4'
-              : 'max-w-7xl mx-auto px-4 py-8'
+              ? desktopHeaderCollapsed
+                ? 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2'
+                : 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2 sm:py-3'
+              : desktopHeaderCollapsed
+                ? 'max-w-7xl mx-auto px-4 py-8 lg:py-3'
+                : 'max-w-7xl mx-auto px-4 py-8 lg:py-6'
         }
       >
         {/* Banner notification when writing is blocked */}

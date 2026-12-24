@@ -375,7 +375,7 @@ export interface UserNotificationPreferences {
   inAppNewBooksEnabled: boolean;
   pushEnabled: boolean;
   streakReminderEnabled: boolean;
-  newBooksPushEnabled: boolean;
+  newBooksPushEnabled?: boolean;
   reminderHour: number; // 0-23 local time, default 19
   timezone: string; // IANA timezone, e.g. 'Asia/Bangkok'
   lastSeenNewBooksAt?: string; // ISO timestamp

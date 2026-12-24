@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { countWords } from '../../utils/wordCounter';
 import { setStoriesMetadataCache } from './database';
-import { notifyNewBookPublished } from './notifications';
 
 export function getPocketBaseUrl(): string {
   const rawUrl =
@@ -356,17 +355,6 @@ export async function getStoriesMetadata(options: any = {}): Promise<any[]> {
               new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
           ),
         );
-        if (mapped.isCompleted) {
-          notifyNewBookPublished({
-            ...mapped,
-            notifiedAt: record.notifiedAt,
-          }).catch((notifyErr) => {
-            console.warn(
-              `[Server PB] Failed to dispatch new-book notification for ${storyId}:`,
-              notifyErr,
-            );
-          });
-        }
       } else {
         updateStoriesMetadataCache(
           storiesMetadataCache.filter((s) => s.id !== storyId),

@@ -23,6 +23,7 @@ interface UIState {
   readerLineSpacing: ReaderLineSpacing;
   compareSyncScroll: boolean;
   compareMobileLayout: 'tabs' | 'stacked';
+  desktopHeaderCollapsed: boolean;
   guestCompletedStoryIds: string[];
   isAgeVerified: boolean;
   setIsOnline: (isOnline: boolean) => void;
@@ -43,6 +44,7 @@ interface UIState {
   setReaderLineSpacing: (spacing: ReaderLineSpacing) => void;
   setCompareSyncScroll: (sync: boolean) => void;
   setCompareMobileLayout: (layout: 'tabs' | 'stacked') => void;
+  setDesktopHeaderCollapsed: (collapsed: boolean) => void;
   setGuestCompletedStoryIds: (ids: string[]) => void;
   addGuestCompletedStoryId: (id: string) => void;
   removeGuestCompletedStoryId: (id: string) => void;
@@ -68,6 +70,7 @@ export const useUIStore = create<UIState>((set, get) => ({
   readerLineSpacing: 'normal',
   compareSyncScroll: true,
   compareMobileLayout: 'tabs',
+  desktopHeaderCollapsed: false,
   guestCompletedStoryIds: [],
   isAgeVerified: false,
   setIsOnline: (isOnline) => set({ isOnline }),
@@ -157,6 +160,10 @@ export const useUIStore = create<UIState>((set, get) => ({
       layout === 'stacked' ? 'stacked' : 'tabs';
     safeSetItem('reader-compare-mobile-layout', validated);
     set({ compareMobileLayout: validated });
+  },
+  setDesktopHeaderCollapsed: (collapsed) => {
+    safeSetItem('desktop-header-collapsed', collapsed ? 'true' : 'false');
+    set({ desktopHeaderCollapsed: collapsed });
   },
   setGuestCompletedStoryIds: (ids) => {
     set({ guestCompletedStoryIds: ids });
@@ -343,6 +350,8 @@ export const useUIStore = create<UIState>((set, get) => ({
       );
       const compareMobileLayout: 'tabs' | 'stacked' =
         compareMobileLayoutVal === 'stacked' ? 'stacked' : 'tabs';
+      const desktopHeaderCollapsed =
+        localStorage.getItem('desktop-header-collapsed') === 'true';
       const ageVerified = localStorage.getItem('tj_age_verified') === 'true';
       set({
         customOpenRouterKey: key,
@@ -358,6 +367,7 @@ export const useUIStore = create<UIState>((set, get) => ({
         readerLineSpacing: spacing,
         compareSyncScroll,
         compareMobileLayout,
+        desktopHeaderCollapsed,
         isAgeVerified: ageVerified,
       });
 

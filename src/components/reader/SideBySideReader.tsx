@@ -5,6 +5,7 @@ import {
   AlignRight,
   ArrowLeft,
   ArrowLeftRight,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -115,6 +116,12 @@ export default function SideBySideReader({
   const compareMobileLayout = useUIStore((state) => state.compareMobileLayout);
   const setCompareMobileLayout = useUIStore(
     (state) => state.setCompareMobileLayout,
+  );
+  const desktopHeaderCollapsed = useUIStore(
+    (state) => state.desktopHeaderCollapsed,
+  );
+  const setDesktopHeaderCollapsed = useUIStore(
+    (state) => state.setDesktopHeaderCollapsed,
   );
   const setTranslationTargetLanguage = useUIStore(
     (state) => state.setTranslationTargetLanguage,
@@ -295,9 +302,10 @@ export default function SideBySideReader({
     [compareSyncScroll, mobileActiveTab],
   );
 
-  const containerHeightClass = isZenMode
-    ? 'h-auto lg:h-[calc(100dvh-5.25rem)]'
-    : 'h-auto lg:h-[calc(100dvh-13.5rem)]';
+  const containerHeightClass =
+    isZenMode || desktopHeaderCollapsed
+      ? 'h-auto lg:h-[calc(100dvh-5.25rem)]'
+      : 'h-auto lg:h-[calc(100dvh-9rem)]';
 
   return (
     <div className={isZenMode ? 'px-2 sm:px-4 py-2 space-y-2' : 'space-y-3'}>
@@ -305,6 +313,19 @@ export default function SideBySideReader({
       <div className="bg-tj-bg-card border border-tj-border-main rounded-2xl p-1.5 sm:p-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shadow-xs">
         {/* Left Controls */}
         <div className="flex flex-wrap items-center gap-1.5">
+          {!isZenMode && desktopHeaderCollapsed && (
+            <button
+              type="button"
+              onClick={() => setDesktopHeaderCollapsed(false)}
+              className="hidden lg:inline-flex items-center gap-1 h-8 px-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed/70 hover:bg-tj-bg-recessed text-xs font-semibold text-tj-text-main cursor-pointer transition-colors"
+              title="Show top navigation bar"
+              aria-label="Show top navigation bar"
+            >
+              <img src="/tj-logo.svg" alt="" className="w-4 h-4 rounded-xs" />
+              <ChevronDown className="w-3.5 h-3.5 text-tj-text-muted" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onExitReader}

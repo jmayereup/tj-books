@@ -186,7 +186,7 @@ apiRouter.post(
       }
       const result = await sendPushToUser(user.id, {
         title: 'Easy eBooks Notifications Active',
-        body: 'You are all set for daily streak reminders and new book alerts!',
+        body: 'You are all set for daily streak reminders!',
         url: '/',
         tag: 'tj-books-test',
       });
