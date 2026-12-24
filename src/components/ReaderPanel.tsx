@@ -1627,6 +1627,7 @@ export default function ReaderPanel({
                         onSaveHighlightNote={handleToastHighlightNote}
                         onDeleteHighlight={handleToastDeleteHighlight}
                         onPlayWord={handlePlayWord}
+                        onResumeChapterFromWord={handleResumeChapterFromWord}
                         onTranslate={() =>
                           openTranslationDrawer({ autoFetch: true })
                         }

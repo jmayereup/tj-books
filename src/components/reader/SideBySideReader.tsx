@@ -524,6 +524,8 @@ export default function SideBySideReader({
           chapterIdx={primaryChapterIdx}
           onSelectChapter={onSelectPrimaryChapter}
           syncChapters={syncChapters}
+          syncedTotalChapters={maxSyncedChapters}
+          onSelectSyncedChapter={handleSyncedChapterChange}
           onUnlockChapterSync={() => onSetSyncChapters(false)}
           scrollContainerRef={leftScrollRef}
           onScroll={() => handlePaneScroll('left')}
@@ -563,6 +565,8 @@ export default function SideBySideReader({
           chapterIdx={compareChapterIdx}
           onSelectChapter={onSelectCompareChapter}
           syncChapters={syncChapters}
+          syncedTotalChapters={maxSyncedChapters}
+          onSelectSyncedChapter={handleSyncedChapterChange}
           onUnlockChapterSync={() => onSetSyncChapters(false)}
           scrollContainerRef={rightScrollRef}
           onScroll={() => handlePaneScroll('right')}
@@ -613,6 +617,7 @@ export default function SideBySideReader({
           }}
           handleSaveWordRecord={activeLookup.handleSaveWordRecord}
           handlePlayWord={activeLookup.handlePlayWord}
+          onResumeChapterFromWord={activeLookup.onResumeChapterFromWord}
           isSaved={activeLookup.isSaved}
           handleRemoveWordRecord={activeLookup.handleRemoveWordRecord}
           hasPrev={activeLookup.hasPrev}

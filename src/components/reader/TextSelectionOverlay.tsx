@@ -274,6 +274,7 @@ interface TextSelectionOverlayProps {
   onSaveHighlightNote: (note: string) => void;
   onDeleteHighlight: () => void;
   onPlayWord: (word: string) => void;
+  onResumeChapterFromWord?: () => void;
   onTranslate: () => void;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
   onClearSelection: () => void;
@@ -297,6 +298,7 @@ export default function TextSelectionOverlay({
   onSaveHighlightNote,
   onDeleteHighlight,
   onPlayWord,
+  onResumeChapterFromWord,
   onTranslate,
   onOpenAuth,
   onClearSelection,
@@ -605,6 +607,7 @@ export default function TextSelectionOverlay({
               onSaveHighlightNote={onSaveHighlightNote}
               onDeleteHighlight={onDeleteHighlight}
               onPlayWord={onPlayWord}
+              onResumeChapterFromWord={onResumeChapterFromWord}
               onTranslate={onTranslate}
               onOpenAuth={onOpenAuth}
               onClose={onClearSelection}

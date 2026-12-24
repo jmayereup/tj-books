@@ -3,6 +3,7 @@ import {
   Copy,
   Languages,
   MessageSquare,
+  Play,
   Trash2,
   Volume2,
   X,
@@ -36,6 +37,7 @@ interface SelectionActionPillProps {
   onSaveHighlightNote: (note: string) => void;
   onDeleteHighlight: () => void;
   onPlayWord: (word: string) => void;
+  onResumeChapterFromWord?: () => void;
   onTranslate: () => void;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
   onClose: () => void;
@@ -54,6 +56,7 @@ export default function SelectionActionPill({
   onSaveHighlightNote,
   onDeleteHighlight,
   onPlayWord,
+  onResumeChapterFromWord,
   onTranslate,
   onOpenAuth,
   onClose,
@@ -275,6 +278,23 @@ export default function SelectionActionPill({
         >
           <Volume2 className="w-3.5 h-3.5" />
         </button>
+
+        {/* Play chapter from here */}
+        {onResumeChapterFromWord && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onResumeChapterFromWord();
+              onClose();
+            }}
+            className="h-7 w-7 rounded-lg text-tj-text-muted hover:text-tj-primary hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer transition-colors"
+            title="Play chapter from here"
+            aria-label="Play chapter from here"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+          </button>
+        )}
 
         {/* Translate (opens full drawer + auto-fetches) */}
         <button

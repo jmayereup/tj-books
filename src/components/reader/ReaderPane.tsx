@@ -31,6 +31,7 @@ import {
   type VocabularyTerm,
 } from '../../types';
 import { formatEditionBadge } from '../../utils/editionUtils';
+import { findSentenceIndexForSelection } from '../../utils/sentenceChunker';
 import { countWords } from '../../utils/wordCounter';
 import ChapterQuestions from './ChapterQuestions';
 import InteractiveParagraph from './InteractiveParagraph';
@@ -51,6 +52,7 @@ export interface PaneLookupController {
   handleFetchTranslation: (targetLangOverride?: string) => Promise<void>;
   handleSaveWordRecord: () => void;
   handlePlayWord: (word: string) => void;
+  onResumeChapterFromWord?: () => void;
   isSaved: boolean;
   handleRemoveWordRecord: () => void;
   hasPrev: boolean;
@@ -88,6 +90,8 @@ interface ReaderPaneProps {
   chapterIdx: number;
   onSelectChapter: (idx: number) => void;
   syncChapters: boolean;
+  syncedTotalChapters?: number;
+  onSelectSyncedChapter?: (idx: number) => void;
   onUnlockChapterSync?: () => void;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   onScroll?: () => void;
@@ -125,6 +129,8 @@ export default function ReaderPane({
   chapterIdx,
   onSelectChapter,
   syncChapters,
+  syncedTotalChapters,
+  onSelectSyncedChapter,
   onUnlockChapterSync,
   scrollContainerRef,
   onScroll,
@@ -203,6 +209,7 @@ export default function ReaderPane({
     isSpeaking,
     isPaused,
     playWord,
+    currentSentenceIndex,
     activeParagraphIndex,
     playSentenceQueue,
     playParagraphTranslation,
@@ -326,6 +333,7 @@ export default function ReaderPane({
         onRequestAudioFocus();
         playWord(word);
       },
+      onResumeChapterFromWord: handleResumeChapterFromWord,
       isSaved: interaction.isSelectedWordSaved,
       handleRemoveWordRecord: interaction.handleRemoveWordRecord,
       hasPrev:
@@ -372,6 +380,27 @@ export default function ReaderPane({
     story,
   ]);
 
+  const handleResumeChapterFromWord = () => {
+    if (!activeChapter || interaction.chapterSentences.length === 0) return;
+    if (interaction.selectedWordRange === null && !interaction.selectedWord) {
+      return;
+    }
+    const targetLangCode = getLanguageCodeFromName(
+      interaction.effectivePrimaryLanguage,
+    );
+    const targetIdx = findSentenceIndexForSelection(
+      interaction.selectedWordRange,
+      interaction.selectedWord,
+      interaction.chapterWords,
+      interaction.chapterSentences,
+      interaction.effectiveDisplayParagraphs,
+      targetLangCode,
+      interaction.segmentMatchingSet,
+    );
+    onRequestAudioFocus();
+    playSentenceQueue(interaction.chapterSentences, targetIdx);
+  };
+
   const handleToggleReadChapter = () => {
     if (!activeChapter || interaction.chapterSentences.length === 0) return;
     if (isSpeaking) {
@@ -404,12 +433,27 @@ export default function ReaderPane({
     });
   });
 
-  // Reset scroll to top of pane when chapter or story changes
+  // Reset scroll to top of pane (or window on mobile tabs) when chapter or story changes
+  const hasMountedScrollRef = useRef(false);
   useEffect(() => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = 0;
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.scrollTop = 0;
     }
-  }, [story?.id, chapterIdx, scrollContainerRef]);
+    if (!hasMountedScrollRef.current) {
+      hasMountedScrollRef.current = true;
+      return;
+    }
+    if (useNaturalScrollOnMobile && typeof window !== 'undefined') {
+      const isInternallyScrollable =
+        container &&
+        container.scrollHeight > container.clientHeight + 2 &&
+        window.getComputedStyle(container).overflowY !== 'visible';
+      if (!isInternallyScrollable) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    }
+  }, [story?.id, chapterIdx, scrollContainerRef, useNaturalScrollOnMobile]);
 
   // Stop narration when switching chapters
   const prevChapterRef = useRef(chapterIdx);
@@ -901,10 +945,8 @@ export default function ReaderPane({
                   activeSpeechType === 'translation';
 
                 const activeSentence =
-                  isSpeakingThisParaPrimary && activeParagraphIndex === idx
-                    ? interaction.chapterSentences.find(
-                        (s) => s.pIdx === idx && isSpeaking,
-                      )
+                  isSpeakingThisParaPrimary && currentSentenceIndex !== null
+                    ? interaction.chapterSentences[currentSentenceIndex]
                     : undefined;
 
                 const activeSentenceRange = activeSentence
@@ -1060,6 +1102,7 @@ export default function ReaderPane({
                   onRequestAudioFocus();
                   playWord(word);
                 }}
+                onResumeChapterFromWord={handleResumeChapterFromWord}
                 onTranslate={() => {
                   onActivateLookup(paneId);
                   interaction.openTranslationDrawer({ autoFetch: true });
@@ -1118,8 +1161,73 @@ export default function ReaderPane({
                 </details>
               )}
 
+            {/* Bottom Chapter Navigation */}
+            {(() => {
+              const totalNavChapters =
+                syncChapters && syncedTotalChapters
+                  ? syncedTotalChapters
+                  : safeChapters.length;
+              if (totalNavChapters <= 1) return null;
+              const handleBottomSelectChapter = (idx: number) => {
+                if (syncChapters && onSelectSyncedChapter) {
+                  onSelectSyncedChapter(idx);
+                } else {
+                  onSelectChapter(idx);
+                }
+              };
+              return (
+                <div className="mt-6 pt-4 border-t border-tj-border-main flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={chapterIdx <= 0}
+                    onClick={() => handleBottomSelectChapter(chapterIdx - 1)}
+                    className="h-8 px-2.5 rounded-lg border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    title="Previous chapter"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Prev</span>
+                  </button>
+                  <select
+                    value={Math.min(chapterIdx, totalNavChapters - 1)}
+                    onChange={(e) =>
+                      handleBottomSelectChapter(
+                        Number.parseInt(e.target.value, 10),
+                      )
+                    }
+                    aria-label={`Select chapter for ${story.title}`}
+                    className="flex-1 min-w-0 max-w-[260px] h-8 px-2.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-semibold text-tj-text-main truncate cursor-pointer"
+                  >
+                    {Array.from({ length: totalNavChapters }, (_, idx) => {
+                      const ch = safeChapters[idx];
+                      const label = ch
+                        ? `Ch ${ch.chapterNumber}: ${ch.title}`
+                        : `Chapter ${idx + 1}`;
+                      return (
+                        <option
+                          key={ch?.chapterNumber ?? `ch-${idx + 1}`}
+                          value={idx}
+                        >
+                          {label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={chapterIdx >= totalNavChapters - 1}
+                    onClick={() => handleBottomSelectChapter(chapterIdx + 1)}
+                    className="h-8 px-2.5 rounded-lg border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                    title="Next chapter"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })()}
+
             {/* Footer Word Count */}
-            <div className="mt-6 pt-3 border-t border-tj-border-main flex items-center justify-between text-[11px] text-tj-text-muted font-mono">
+            <div className="mt-4 pt-3 border-t border-tj-border-main/60 flex items-center justify-between text-[11px] text-tj-text-muted font-mono">
               <span>Click any word to listen &amp; translate</span>
               <span>
                 {countWords(activeChapter.content ?? '', story.language)} words
