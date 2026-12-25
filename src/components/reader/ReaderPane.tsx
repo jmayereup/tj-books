@@ -15,7 +15,15 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useChapterWordInteraction } from '../../hooks/useChapterWordInteraction';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { useStoryHighlights } from '../../hooks/useStoryHighlights';
@@ -122,7 +130,7 @@ interface ReaderPaneProps {
   className?: string;
 }
 
-export default function ReaderPane({
+function ReaderPane({
   paneId,
   story,
   isLoading = false,
@@ -264,6 +272,14 @@ export default function ReaderPane({
     },
   });
 
+  const handlePlayWordWithFocus = useCallback(
+    (word: string) => {
+      onRequestAudioFocus();
+      playWord(word);
+    },
+    [onRequestAudioFocus, playWord],
+  );
+
   // Dummy story placeholder when loading so hooks remain unconditionally called
   const effectiveStory: Story = story || {
     id: '__loading__',
@@ -292,10 +308,7 @@ export default function ReaderPane({
     removeHighlight,
     getHighlightsForParagraph,
     autoPlayWord,
-    onPlayWord: (word) => {
-      onRequestAudioFocus();
-      playWord(word);
-    },
+    onPlayWord: handlePlayWordWithFocus,
     onStopSpeech: stopSentenceQueue,
     isSpeaking,
     onShowAlert,
@@ -314,73 +327,7 @@ export default function ReaderPane({
     }
   }, [clearSelectionSignal, interaction.clearSelection]);
 
-  // Report lookup controller changes to SideBySideReader
-  const latestLookupRef = useRef(onLookupStateChange);
-  latestLookupRef.current = onLookupStateChange;
-  useEffect(() => {
-    if (!story) return;
-    if (!isActiveLookupPane && !interaction.selectedWord) return;
-    latestLookupRef.current({
-      paneId,
-      story,
-      selectedWord: interaction.selectedWord,
-      setSelectedWord: interaction.setSelectedWord,
-      clearSelection: interaction.clearSelection,
-      openTranslationDrawer: interaction.openTranslationDrawer,
-      handleFetchTranslation: interaction.handleFetchTranslation,
-      handleSaveWordRecord: interaction.handleSaveWordRecord,
-      handlePlayWord: (word) => {
-        onRequestAudioFocus();
-        playWord(word);
-      },
-      onResumeChapterFromWord: handleResumeChapterFromWord,
-      isSaved: interaction.isSelectedWordSaved,
-      handleRemoveWordRecord: interaction.handleRemoveWordRecord,
-      hasPrev:
-        interaction.selectedWordRange !== null &&
-        interaction.selectedWordRange[0] > 0,
-      hasNext:
-        interaction.selectedWordRange !== null &&
-        interaction.selectedWordRange[1] < interaction.chapterWords.length - 1,
-      onNavigatePrev: interaction.handleNavigatePrev,
-      onNavigateNext: interaction.handleNavigateNext,
-      selectedWordRange: interaction.selectedWordRange,
-      activeHighlight: interaction.activeHighlightForToast,
-      onSelectHighlightColor: interaction.handleToastHighlightColor,
-      onSaveHighlightNote: interaction.handleToastHighlightNote,
-      onDeleteHighlight: interaction.handleToastDeleteHighlight,
-      autoPlayWord,
-      setAutoPlayWord,
-      isDrawerOpen: interaction.isDrawerOpen,
-    });
-  }, [
-    autoPlayWord,
-    interaction.activeHighlightForToast,
-    interaction.chapterWords.length,
-    interaction.clearSelection,
-    interaction.handleFetchTranslation,
-    interaction.handleNavigateNext,
-    interaction.handleNavigatePrev,
-    interaction.handleRemoveWordRecord,
-    interaction.handleSaveWordRecord,
-    interaction.handleToastDeleteHighlight,
-    interaction.handleToastHighlightColor,
-    interaction.handleToastHighlightNote,
-    interaction.isDrawerOpen,
-    interaction.isSelectedWordSaved,
-    interaction.openTranslationDrawer,
-    interaction.selectedWord,
-    interaction.selectedWordRange,
-    interaction.setSelectedWord,
-    isActiveLookupPane,
-    onRequestAudioFocus,
-    paneId,
-    playWord,
-    setAutoPlayWord,
-    story,
-  ]);
-
-  const handleResumeChapterFromWord = () => {
+  const handleResumeChapterFromWord = useCallback(() => {
     if (!activeChapter || interaction.chapterSentences.length === 0) return;
     if (interaction.selectedWordRange === null && !interaction.selectedWord) {
       return;
@@ -399,9 +346,20 @@ export default function ReaderPane({
     );
     onRequestAudioFocus();
     playSentenceQueue(interaction.chapterSentences, targetIdx);
-  };
+  }, [
+    activeChapter,
+    interaction.chapterSentences,
+    interaction.chapterWords,
+    interaction.effectiveDisplayParagraphs,
+    interaction.effectivePrimaryLanguage,
+    interaction.segmentMatchingSet,
+    interaction.selectedWord,
+    interaction.selectedWordRange,
+    onRequestAudioFocus,
+    playSentenceQueue,
+  ]);
 
-  const handleToggleReadChapter = () => {
+  const handleToggleReadChapter = useCallback(() => {
     if (!activeChapter || interaction.chapterSentences.length === 0) return;
     if (isSpeaking) {
       if (isPaused) {
@@ -413,25 +371,156 @@ export default function ReaderPane({
     }
     onRequestAudioFocus();
     playSentenceQueue(interaction.chapterSentences, 0);
+  }, [
+    activeChapter,
+    interaction.chapterSentences,
+    isPaused,
+    isSpeaking,
+    onRequestAudioFocus,
+    pauseSentenceQueue,
+    playSentenceQueue,
+    resumeSentenceQueue,
+  ]);
+
+  // Ref-backed stable callbacks for the shared lookup controller so SideBySideReader
+  // doesn't re-render in a loop when inline/interaction callbacks change identity.
+  const lookupActionsRef = useRef({
+    setSelectedWord: interaction.setSelectedWord,
+    clearSelection: interaction.clearSelection,
+    openTranslationDrawer: interaction.openTranslationDrawer,
+    handleFetchTranslation: interaction.handleFetchTranslation,
+    handleSaveWordRecord: interaction.handleSaveWordRecord,
+    handlePlayWord: handlePlayWordWithFocus,
+    onResumeChapterFromWord: handleResumeChapterFromWord,
+    handleRemoveWordRecord: interaction.handleRemoveWordRecord,
+    onNavigatePrev: interaction.handleNavigatePrev,
+    onNavigateNext: interaction.handleNavigateNext,
+    onSelectHighlightColor: interaction.handleToastHighlightColor,
+    onSaveHighlightNote: interaction.handleToastHighlightNote,
+    onDeleteHighlight: interaction.handleToastDeleteHighlight,
+    setAutoPlayWord,
+  });
+  lookupActionsRef.current = {
+    setSelectedWord: interaction.setSelectedWord,
+    clearSelection: interaction.clearSelection,
+    openTranslationDrawer: interaction.openTranslationDrawer,
+    handleFetchTranslation: interaction.handleFetchTranslation,
+    handleSaveWordRecord: interaction.handleSaveWordRecord,
+    handlePlayWord: handlePlayWordWithFocus,
+    onResumeChapterFromWord: handleResumeChapterFromWord,
+    handleRemoveWordRecord: interaction.handleRemoveWordRecord,
+    onNavigatePrev: interaction.handleNavigatePrev,
+    onNavigateNext: interaction.handleNavigateNext,
+    onSelectHighlightColor: interaction.handleToastHighlightColor,
+    onSaveHighlightNote: interaction.handleToastHighlightNote,
+    onDeleteHighlight: interaction.handleToastDeleteHighlight,
+    setAutoPlayWord,
   };
+
+  const stableLookupActions = useMemo(
+    () => ({
+      setSelectedWord: (word: SelectedWordData | null) =>
+        lookupActionsRef.current.setSelectedWord(word),
+      clearSelection: () => lookupActionsRef.current.clearSelection(),
+      openTranslationDrawer: (opts?: { autoFetch?: boolean }) =>
+        lookupActionsRef.current.openTranslationDrawer(opts),
+      handleFetchTranslation: (targetLangOverride?: string) =>
+        lookupActionsRef.current.handleFetchTranslation(targetLangOverride),
+      handleSaveWordRecord: () =>
+        lookupActionsRef.current.handleSaveWordRecord(),
+      handlePlayWord: (word: string) =>
+        lookupActionsRef.current.handlePlayWord(word),
+      onResumeChapterFromWord: () =>
+        lookupActionsRef.current.onResumeChapterFromWord(),
+      handleRemoveWordRecord: () =>
+        lookupActionsRef.current.handleRemoveWordRecord(),
+      onNavigatePrev: () => lookupActionsRef.current.onNavigatePrev(),
+      onNavigateNext: () => lookupActionsRef.current.onNavigateNext(),
+      onSelectHighlightColor: (color: HighlightColor) =>
+        lookupActionsRef.current.onSelectHighlightColor(color),
+      onSaveHighlightNote: (note: string) =>
+        lookupActionsRef.current.onSaveHighlightNote(note),
+      onDeleteHighlight: () => lookupActionsRef.current.onDeleteHighlight(),
+      setAutoPlayWord: (enabled: boolean) =>
+        lookupActionsRef.current.setAutoPlayWord(enabled),
+    }),
+    [],
+  );
+
+  // Report lookup controller changes to SideBySideReader
+  const latestLookupRef = useRef(onLookupStateChange);
+  latestLookupRef.current = onLookupStateChange;
+  useEffect(() => {
+    if (!story) return;
+    if (!isActiveLookupPane && !interaction.selectedWord) return;
+    latestLookupRef.current({
+      paneId,
+      story,
+      selectedWord: interaction.selectedWord,
+      isSaved: interaction.isSelectedWordSaved,
+      hasPrev:
+        interaction.selectedWordRange !== null &&
+        interaction.selectedWordRange[0] > 0,
+      hasNext:
+        interaction.selectedWordRange !== null &&
+        interaction.selectedWordRange[1] < interaction.chapterWords.length - 1,
+      selectedWordRange: interaction.selectedWordRange,
+      activeHighlight: interaction.activeHighlightForToast,
+      autoPlayWord,
+      isDrawerOpen: interaction.isDrawerOpen,
+      ...stableLookupActions,
+    });
+  }, [
+    autoPlayWord,
+    interaction.activeHighlightForToast,
+    interaction.chapterWords.length,
+    interaction.isDrawerOpen,
+    interaction.isSelectedWordSaved,
+    interaction.selectedWord,
+    interaction.selectedWordRange,
+    isActiveLookupPane,
+    paneId,
+    stableLookupActions,
+    story,
+  ]);
+
+  const toggleReadChapterRef = useRef(handleToggleReadChapter);
+  toggleReadChapterRef.current = handleToggleReadChapter;
+  const stableOnPlayPause = useCallback(
+    () => toggleReadChapterRef.current(),
+    [],
+  );
 
   // Report audio state to SideBySideReader for the shared FloatingMediaControls
   const latestAudioRef = useRef(onAudioStateChange);
   latestAudioRef.current = onAudioStateChange;
+  const hasStory = Boolean(story);
+  const storyTitle = story?.title ?? '';
   useEffect(() => {
-    if (!story) return;
+    if (!hasStory) return;
     latestAudioRef.current({
       paneId,
-      storyTitle: story.title,
+      storyTitle,
       language: interaction.effectivePrimaryLanguage,
       isSpeaking,
       isPaused,
       speechRate,
-      onPlayPause: handleToggleReadChapter,
+      onPlayPause: stableOnPlayPause,
       onStop: stopSentenceQueue,
       setSpeechRate,
     });
-  });
+  }, [
+    hasStory,
+    interaction.effectivePrimaryLanguage,
+    isPaused,
+    isSpeaking,
+    paneId,
+    setSpeechRate,
+    speechRate,
+    stableOnPlayPause,
+    stopSentenceQueue,
+    storyTitle,
+  ]);
 
   // Reset scroll to top of pane (or window on mobile tabs) when chapter or story changes
   const hasMountedScrollRef = useRef(false);
@@ -559,24 +648,40 @@ export default function ReaderPane({
     };
   }, [interaction.chapterWords, interaction.selectedWordRange]);
 
-  const handleWrappedWordClick = (
-    wordClean: string,
-    fullParagraph: string,
-    pIdx: number,
-    wIdx: number,
-  ) => {
-    if (shouldSuppressClick()) return;
-    onActivateLookup(paneId);
-    interaction.handleWordClick(wordClean, fullParagraph, pIdx, wIdx);
-  };
+  const handleWrappedWordClick = useCallback(
+    (wordClean: string, fullParagraph: string, pIdx: number, wIdx: number) => {
+      if (shouldSuppressClick()) return;
+      onActivateLookup(paneId);
+      interaction.handleWordClick(wordClean, fullParagraph, pIdx, wIdx);
+    },
+    [
+      interaction.handleWordClick,
+      onActivateLookup,
+      paneId,
+      shouldSuppressClick,
+    ],
+  );
 
-  const handleWrappedHighlightClick: typeof interaction.handleHighlightClick = (
-    highlight,
-  ) => {
-    if (shouldSuppressClick()) return;
-    onActivateLookup(paneId);
-    interaction.handleHighlightClick(highlight);
-  };
+  const handleWrappedHighlightClick = useCallback<
+    typeof interaction.handleHighlightClick
+  >(
+    (highlight) => {
+      if (shouldSuppressClick()) return;
+      onActivateLookup(paneId);
+      interaction.handleHighlightClick(highlight);
+    },
+    [
+      interaction.handleHighlightClick,
+      onActivateLookup,
+      paneId,
+      shouldSuppressClick,
+    ],
+  );
+
+  const chapterWordCount = useMemo(
+    () => countWords(activeChapter?.content ?? '', story?.language),
+    [activeChapter?.content, story?.language],
+  );
 
   const handlePlayParagraph = (pIdx: number, isSpeakingThisPara: boolean) => {
     if (isSpeakingThisPara) {
@@ -1098,10 +1203,7 @@ export default function ReaderPane({
                 onSelectHighlightColor={interaction.handleToastHighlightColor}
                 onSaveHighlightNote={interaction.handleToastHighlightNote}
                 onDeleteHighlight={interaction.handleToastDeleteHighlight}
-                onPlayWord={(word) => {
-                  onRequestAudioFocus();
-                  playWord(word);
-                }}
+                onPlayWord={handlePlayWordWithFocus}
                 onResumeChapterFromWord={handleResumeChapterFromWord}
                 onTranslate={() => {
                   onActivateLookup(paneId);
@@ -1127,10 +1229,7 @@ export default function ReaderPane({
                     showBilingual={
                       interaction.isBilingualStory && showBilingual
                     }
-                    handlePlayWord={(text) => {
-                      onRequestAudioFocus();
-                      playWord(text);
-                    }}
+                    handlePlayWord={handlePlayWordWithFocus}
                     fontSize={fontSize}
                   />
                 </div>
@@ -1148,10 +1247,7 @@ export default function ReaderPane({
                     <VocabGlossary
                       vocabulary={activeChapter.vocabulary}
                       language={story.language}
-                      handlePlayWord={(text) => {
-                        onRequestAudioFocus();
-                        playWord(text);
-                      }}
+                      handlePlayWord={handlePlayWordWithFocus}
                       fontSize={fontSize}
                       onSaveWord={onSaveWord}
                       onRemoveWord={onRemoveWord}
@@ -1229,9 +1325,7 @@ export default function ReaderPane({
             {/* Footer Word Count */}
             <div className="mt-4 pt-3 border-t border-tj-border-main/60 flex items-center justify-between text-[11px] text-tj-text-muted font-mono">
               <span>Click any word to listen &amp; translate</span>
-              <span>
-                {countWords(activeChapter.content ?? '', story.language)} words
-              </span>
+              <span>{chapterWordCount} words</span>
             </div>
           </div>
         ) : null}
@@ -1239,3 +1333,5 @@ export default function ReaderPane({
     </div>
   );
 }
+
+export default memo(ReaderPane);

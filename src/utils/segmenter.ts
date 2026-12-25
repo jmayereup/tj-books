@@ -94,10 +94,21 @@ export function segmentText(
   return segments;
 }
 
+const wordSegmenterCache = new Map<string, Intl.Segmenter>();
+
+function getWordSegmenter(langCode: string): Intl.Segmenter {
+  let segmenter = wordSegmenterCache.get(langCode);
+  if (!segmenter) {
+    segmenter = new Intl.Segmenter(langCode, { granularity: 'word' });
+    wordSegmenterCache.set(langCode, segmenter);
+  }
+  return segmenter;
+}
+
 function defaultSegment(text: string, langCode: string): Segment[] {
   if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
     try {
-      const segmenter = new Intl.Segmenter(langCode, { granularity: 'word' });
+      const segmenter = getWordSegmenter(langCode);
       return Array.from(segmenter.segment(text)).map((seg) => ({
         segment: seg.segment,
         isWordLike: !!seg.isWordLike,

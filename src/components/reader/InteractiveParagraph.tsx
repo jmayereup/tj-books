@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Fragment, useMemo } from 'react';
+import { Fragment, memo, useMemo } from 'react';
 import { getLanguageCodeFromName, type StoryHighlight } from '../../types';
 import { parseMarkdownParagraph } from '../../utils/markdown';
 import { segmentText } from '../../utils/segmenter';
@@ -29,7 +29,7 @@ interface InteractiveParagraphProps {
   idPrefix?: string;
 }
 
-export default function InteractiveParagraph({
+function InteractiveParagraph({
   paragraphText,
   pIdx,
   language,
@@ -570,3 +570,54 @@ export default function InteractiveParagraph({
 
   return paragraphEl;
 }
+
+function areInteractiveParagraphPropsEqual(
+  prev: InteractiveParagraphProps,
+  next: InteractiveParagraphProps,
+): boolean {
+  if (
+    prev.paragraphText !== next.paragraphText ||
+    prev.pIdx !== next.pIdx ||
+    prev.language !== next.language ||
+    prev.handleWordClick !== next.handleWordClick ||
+    prev.isBilingual !== next.isBilingual ||
+    prev.glossaryWordsSet !== next.glossaryWordsSet ||
+    prev.savedWordsSet !== next.savedWordsSet ||
+    prev.alignment !== next.alignment ||
+    prev.highlights !== next.highlights ||
+    prev.onHighlightClick !== next.onHighlightClick ||
+    prev.idPrefix !== next.idPrefix
+  ) {
+    return false;
+  }
+
+  const prevWordRange = prev.activeWordRangeInPara;
+  const nextWordRange = next.activeWordRangeInPara;
+  if (prevWordRange !== nextWordRange) {
+    if (
+      !prevWordRange ||
+      !nextWordRange ||
+      prevWordRange[0] !== nextWordRange[0] ||
+      prevWordRange[1] !== nextWordRange[1]
+    ) {
+      return false;
+    }
+  }
+
+  const prevSentence = prev.activeSentenceRange;
+  const nextSentence = next.activeSentenceRange;
+  if (prevSentence !== nextSentence) {
+    if (
+      !prevSentence ||
+      !nextSentence ||
+      prevSentence.startChar !== nextSentence.startChar ||
+      prevSentence.endChar !== nextSentence.endChar
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export default memo(InteractiveParagraph, areInteractiveParagraphPropsEqual);

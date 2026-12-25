@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createStoryHighlight,
   deleteStoryHighlight,
@@ -6,6 +6,8 @@ import {
   updateStoryHighlight,
 } from '../services/db';
 import type { HighlightColor, StoryHighlight } from '../types';
+
+const EMPTY_HIGHLIGHTS: StoryHighlight[] = [];
 
 interface UseStoryHighlightsOptions {
   storyId?: string;
@@ -23,6 +25,8 @@ export function useStoryHighlights({
     useState<boolean>(false);
 
   const userId = currentUser?.uid;
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  onUnauthorizedRef.current = onUnauthorized;
 
   useEffect(() => {
     if (!storyId || !userId) {
@@ -64,7 +68,7 @@ export function useStoryHighlights({
       note?: string;
     }): Promise<StoryHighlight | null> => {
       if (!userId || !storyId) {
-        onUnauthorized?.();
+        onUnauthorizedRef.current?.();
         return null;
       }
 
@@ -114,7 +118,7 @@ export function useStoryHighlights({
         return null;
       }
     },
-    [userId, storyId, onUnauthorized],
+    [userId, storyId],
   );
 
   const updateHighlight = useCallback(
@@ -129,7 +133,7 @@ export function useStoryHighlights({
       },
     ): Promise<void> => {
       if (!userId) {
-        onUnauthorized?.();
+        onUnauthorizedRef.current?.();
         return;
       }
 
@@ -158,13 +162,13 @@ export function useStoryHighlights({
         );
       }
     },
-    [userId, highlights, onUnauthorized],
+    [userId, highlights],
   );
 
   const removeHighlight = useCallback(
     async (highlightId: string): Promise<void> => {
       if (!userId) {
-        onUnauthorized?.();
+        onUnauthorizedRef.current?.();
         return;
       }
 
@@ -185,18 +189,35 @@ export function useStoryHighlights({
         setHighlights((prev) => [...prev, prevHighlight]);
       }
     },
-    [userId, highlights, onUnauthorized],
+    [userId, highlights],
   );
+
+  const highlightsByParagraph = useMemo(() => {
+    const map = new Map<string, StoryHighlight[]>();
+    for (const h of highlights) {
+      const key = `${h.chapterIndex}:${h.paragraphIndex}`;
+      const bucket = map.get(key);
+      if (bucket) {
+        bucket.push(h);
+      } else {
+        map.set(key, [h]);
+      }
+    }
+    for (const bucket of map.values()) {
+      if (bucket.length > 1) {
+        bucket.sort((a, b) => a.startOffset - b.startOffset);
+      }
+    }
+    return map;
+  }, [highlights]);
 
   const getHighlightsForParagraph = useCallback(
     (chapterIdx: number, pIdx: number): StoryHighlight[] => {
-      return highlights
-        .filter(
-          (h) => h.chapterIndex === chapterIdx && h.paragraphIndex === pIdx,
-        )
-        .sort((a, b) => a.startOffset - b.startOffset);
+      return (
+        highlightsByParagraph.get(`${chapterIdx}:${pIdx}`) ?? EMPTY_HIGHLIGHTS
+      );
     },
-    [highlights],
+    [highlightsByParagraph],
   );
 
   const chapterHighlightsCount = useMemo(() => {

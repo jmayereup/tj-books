@@ -15,6 +15,17 @@ export function normalizeLangCode(lang: string | undefined | null): string {
   return getLanguageCodeFromName(lang);
 }
 
+const wordSegmenterCache = new Map<string, Intl.Segmenter>();
+
+function getWordSegmenter(langCode: string): Intl.Segmenter {
+  let segmenter = wordSegmenterCache.get(langCode);
+  if (!segmenter) {
+    segmenter = new Intl.Segmenter(langCode, { granularity: 'word' });
+    wordSegmenterCache.set(langCode, segmenter);
+  }
+  return segmenter;
+}
+
 /**
  * Calculates a lightweight, highly accurate word count estimate.
  * Uses Intl.Segmenter for native dictionary/heuristic based segmenting
@@ -32,7 +43,7 @@ export function countWords(
   // Try to use native Intl.Segmenter
   if (typeof Intl !== 'undefined' && typeof Intl.Segmenter !== 'undefined') {
     try {
-      const segmenter = new Intl.Segmenter(code, { granularity: 'word' });
+      const segmenter = getWordSegmenter(code);
       const segments = segmenter.segment(text);
       let count = 0;
       for (const segment of segments) {

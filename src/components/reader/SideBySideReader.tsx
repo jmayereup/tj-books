@@ -21,7 +21,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { IUser } from '../../services/types';
 import { useUIStore } from '../../store/uiStore';
 import type { ReaderLineSpacing, Story, VocabularyTerm } from '../../types';
@@ -130,6 +130,15 @@ export default function SideBySideReader({
   const leftScrollRef = useRef<HTMLDivElement>(null);
   const rightScrollRef = useRef<HTMLDivElement>(null);
   const isProgrammaticScrollRef = useRef<'left' | 'right' | null>(null);
+  const scrollSyncRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollSyncRafRef.current !== null) {
+        cancelAnimationFrame(scrollSyncRafRef.current);
+      }
+    };
+  }, []);
 
   const [mobileActiveTab, setMobileActiveTab] = useState<'left' | 'right'>(
     'left',
@@ -170,10 +179,26 @@ export default function SideBySideReader({
   }, []);
 
   const handleAudioStateChange = useCallback((state: PaneAudioState) => {
-    setAudioStates((prev) => ({
-      ...prev,
-      [state.paneId]: state,
-    }));
+    setAudioStates((prev) => {
+      const existing = prev[state.paneId];
+      if (
+        existing &&
+        existing.storyTitle === state.storyTitle &&
+        existing.language === state.language &&
+        existing.isSpeaking === state.isSpeaking &&
+        existing.isPaused === state.isPaused &&
+        existing.speechRate === state.speechRate &&
+        existing.onPlayPause === state.onPlayPause &&
+        existing.onStop === state.onStop &&
+        existing.setSpeechRate === state.setSpeechRate
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [state.paneId]: state,
+      };
+    });
   }, []);
 
   const handleActivateLookup = useCallback((paneId: 'left' | 'right') => {
@@ -187,10 +212,45 @@ export default function SideBySideReader({
 
   const handleLookupStateChange = useCallback(
     (controller: PaneLookupController) => {
-      setLookupControllers((prev) => ({
-        ...prev,
-        [controller.paneId]: controller,
-      }));
+      setLookupControllers((prev) => {
+        const existing = prev[controller.paneId];
+        if (
+          existing &&
+          existing.story === controller.story &&
+          existing.selectedWord === controller.selectedWord &&
+          existing.isSaved === controller.isSaved &&
+          existing.hasPrev === controller.hasPrev &&
+          existing.hasNext === controller.hasNext &&
+          existing.selectedWordRange === controller.selectedWordRange &&
+          existing.activeHighlight === controller.activeHighlight &&
+          existing.autoPlayWord === controller.autoPlayWord &&
+          existing.isDrawerOpen === controller.isDrawerOpen &&
+          existing.setSelectedWord === controller.setSelectedWord &&
+          existing.clearSelection === controller.clearSelection &&
+          existing.openTranslationDrawer === controller.openTranslationDrawer &&
+          existing.handleFetchTranslation ===
+            controller.handleFetchTranslation &&
+          existing.handleSaveWordRecord === controller.handleSaveWordRecord &&
+          existing.handlePlayWord === controller.handlePlayWord &&
+          existing.onResumeChapterFromWord ===
+            controller.onResumeChapterFromWord &&
+          existing.handleRemoveWordRecord ===
+            controller.handleRemoveWordRecord &&
+          existing.onNavigatePrev === controller.onNavigatePrev &&
+          existing.onNavigateNext === controller.onNavigateNext &&
+          existing.onSelectHighlightColor ===
+            controller.onSelectHighlightColor &&
+          existing.onSaveHighlightNote === controller.onSaveHighlightNote &&
+          existing.onDeleteHighlight === controller.onDeleteHighlight &&
+          existing.setAutoPlayWord === controller.setAutoPlayWord
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [controller.paneId]: controller,
+        };
+      });
     },
     [],
   );
@@ -217,11 +277,18 @@ export default function SideBySideReader({
         targetEl.scrollHeight - targetEl.clientHeight,
       );
       const ratio = sourceEl.scrollTop / sourceScrollable;
+      const nextScrollTop = ratio * targetScrollable;
+
+      if (Math.abs(targetEl.scrollTop - nextScrollTop) < 0.5) return;
 
       isProgrammaticScrollRef.current = targetSide;
-      targetEl.scrollTop = ratio * targetScrollable;
+      targetEl.scrollTop = nextScrollTop;
 
-      requestAnimationFrame(() => {
+      if (scrollSyncRafRef.current !== null) {
+        cancelAnimationFrame(scrollSyncRafRef.current);
+      }
+      scrollSyncRafRef.current = requestAnimationFrame(() => {
+        scrollSyncRafRef.current = null;
         if (isProgrammaticScrollRef.current === targetSide) {
           isProgrammaticScrollRef.current = null;
         }
@@ -230,20 +297,53 @@ export default function SideBySideReader({
     [compareSyncScroll],
   );
 
+  const handleLeftScroll = useCallback(
+    () => handlePaneScroll('left'),
+    [handlePaneScroll],
+  );
+  const handleRightScroll = useCallback(
+    () => handlePaneScroll('right'),
+    [handlePaneScroll],
+  );
+  const handleRequestLeftAudioFocus = useCallback(
+    () => handleRequestAudioFocus('left'),
+    [handleRequestAudioFocus],
+  );
+  const handleRequestRightAudioFocus = useCallback(
+    () => handleRequestAudioFocus('right'),
+    [handleRequestAudioFocus],
+  );
+  const handleOpenLeftPicker = useCallback(() => {
+    setPickerTargetSide('left');
+  }, []);
+  const handleOpenRightPicker = useCallback(() => {
+    setPickerTargetSide('right');
+  }, []);
+  const handleUnlockChapterSync = useCallback(() => {
+    onSetSyncChapters(false);
+  }, [onSetSyncChapters]);
+  const handleNeedPreferredLanguage = useCallback(() => {
+    setShowLanguageModal(true);
+  }, []);
+
   const maxSyncedChapters = useMemo(() => {
     const leftCount = primaryStory.chapters?.length ?? 0;
     const rightCount = compareStory?.chapters?.length ?? 0;
     return Math.max(leftCount, rightCount, 1);
   }, [compareStory?.chapters?.length, primaryStory.chapters?.length]);
 
-  const handleSyncedChapterChange = (idx: number) => {
-    const clampedPrimary = Math.max(
-      0,
-      Math.min(idx, Math.max(0, (primaryStory.chapters?.length ?? 1) - 1)),
-    );
-    onSelectPrimaryChapter(clampedPrimary);
-    onSelectCompareChapter(idx);
-  };
+  const primaryChaptersCount = primaryStory.chapters?.length ?? 1;
+  const handleSyncedChapterChange = useCallback(
+    (idx: number) => {
+      const clampedPrimary = Math.max(
+        0,
+        Math.min(idx, Math.max(0, primaryChaptersCount - 1)),
+      );
+      onSelectPrimaryChapter(clampedPrimary);
+      onSelectCompareChapter(idx);
+    },
+    [onSelectCompareChapter, onSelectPrimaryChapter, primaryChaptersCount],
+  );
 
   const handleToggleSyncChapters = () => {
     const next = !syncChapters;
@@ -526,17 +626,17 @@ export default function SideBySideReader({
           syncChapters={syncChapters}
           syncedTotalChapters={maxSyncedChapters}
           onSelectSyncedChapter={handleSyncedChapterChange}
-          onUnlockChapterSync={() => onSetSyncChapters(false)}
+          onUnlockChapterSync={handleUnlockChapterSync}
           scrollContainerRef={leftScrollRef}
-          onScroll={() => handlePaneScroll('left')}
-          onRequestAudioFocus={() => handleRequestAudioFocus('left')}
+          onScroll={handleLeftScroll}
+          onRequestAudioFocus={handleRequestLeftAudioFocus}
           stopSpeechSignal={leftStopSignal}
           onAudioStateChange={handleAudioStateChange}
           isActiveLookupPane={activeLookupPane === 'left'}
           onActivateLookup={handleActivateLookup}
           onLookupStateChange={handleLookupStateChange}
           clearSelectionSignal={leftClearSignal}
-          onNeedPreferredLanguage={() => setShowLanguageModal(true)}
+          onNeedPreferredLanguage={handleNeedPreferredLanguage}
           currentUser={currentUser}
           isOnline={isOnline}
           savedVocab={savedVocab}
@@ -545,7 +645,7 @@ export default function SideBySideReader({
           onOpenAuth={onOpenAuth}
           onShowAlert={onShowAlert}
           onContinueConversion={onContinueConversion}
-          onOpenBookPicker={() => setPickerTargetSide('left')}
+          onOpenBookPicker={handleOpenLeftPicker}
           onPromoteToFullView={onCloseCompareStory}
           onClosePane={onClosePrimaryKeepCompare}
           useNaturalScrollOnMobile={compareMobileLayout === 'tabs'}
@@ -567,17 +667,17 @@ export default function SideBySideReader({
           syncChapters={syncChapters}
           syncedTotalChapters={maxSyncedChapters}
           onSelectSyncedChapter={handleSyncedChapterChange}
-          onUnlockChapterSync={() => onSetSyncChapters(false)}
+          onUnlockChapterSync={handleUnlockChapterSync}
           scrollContainerRef={rightScrollRef}
-          onScroll={() => handlePaneScroll('right')}
-          onRequestAudioFocus={() => handleRequestAudioFocus('right')}
+          onScroll={handleRightScroll}
+          onRequestAudioFocus={handleRequestRightAudioFocus}
           stopSpeechSignal={rightStopSignal}
           onAudioStateChange={handleAudioStateChange}
           isActiveLookupPane={activeLookupPane === 'right'}
           onActivateLookup={handleActivateLookup}
           onLookupStateChange={handleLookupStateChange}
           clearSelectionSignal={rightClearSignal}
-          onNeedPreferredLanguage={() => setShowLanguageModal(true)}
+          onNeedPreferredLanguage={handleNeedPreferredLanguage}
           currentUser={currentUser}
           isOnline={isOnline}
           savedVocab={savedVocab}
@@ -586,7 +686,7 @@ export default function SideBySideReader({
           onOpenAuth={onOpenAuth}
           onShowAlert={onShowAlert}
           onContinueConversion={onContinueConversion}
-          onOpenBookPicker={() => setPickerTargetSide('right')}
+          onOpenBookPicker={handleOpenRightPicker}
           onPromoteToFullView={onClosePrimaryKeepCompare}
           onClosePane={onCloseCompareStory}
           useNaturalScrollOnMobile={compareMobileLayout === 'tabs'}

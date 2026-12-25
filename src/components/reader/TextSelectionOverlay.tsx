@@ -24,6 +24,33 @@ interface HandleGeometry {
   end: { left: number; top: number; height: number };
 }
 
+function sameRect(a: SelectionRect | null, b: SelectionRect | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.top === b.top &&
+    a.bottom === b.bottom &&
+    a.left === b.left &&
+    a.right === b.right
+  );
+}
+
+function sameHandles(
+  a: HandleGeometry | null,
+  b: HandleGeometry | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.start.left === b.start.left &&
+    a.start.top === b.start.top &&
+    a.start.height === b.start.height &&
+    a.end.left === b.end.left &&
+    a.end.top === b.end.top &&
+    a.end.height === b.end.height
+  );
+}
+
 function getParagraphWordSpans(
   containerEl: HTMLElement,
   pIdx: number,
@@ -341,7 +368,7 @@ export default function TextSelectionOverlay({
       endRects[endRects.length - 1] ?? endEl.getBoundingClientRect();
     const containerRect = containerEl.getBoundingClientRect();
 
-    setHandles({
+    const nextHandles: HandleGeometry = {
       start: {
         left: startRect.left - containerRect.left,
         top: startRect.top - containerRect.top,
@@ -352,7 +379,8 @@ export default function TextSelectionOverlay({
         top: endRect.top - containerRect.top,
         height: Math.max(14, endRect.height),
       },
-    });
+    };
+    setHandles((prev) => (sameHandles(prev, nextHandles) ? prev : nextHandles));
 
     // Build viewport-relative union rect for the floating pill
     let minTop = Math.min(startRect.top, endRect.top);
@@ -377,12 +405,15 @@ export default function TextSelectionOverlay({
       }
     }
 
-    setAnchorRect({
+    const nextAnchorRect: SelectionRect = {
       top: minTop,
       bottom: maxBottom,
       left: minLeft,
       right: maxRight,
-    });
+    };
+    setAnchorRect((prev) =>
+      sameRect(prev, nextAnchorRect) ? prev : nextAnchorRect,
+    );
 
     const scrollEl = scrollContainerRef?.current;
     const isScrollableContainer = Boolean(
@@ -392,14 +423,17 @@ export default function TextSelectionOverlay({
     );
     if (scrollEl && isScrollableContainer) {
       const sr = scrollEl.getBoundingClientRect();
-      setBoundsRect({
+      const nextBoundsRect: SelectionRect = {
         top: sr.top,
         bottom: sr.bottom,
         left: sr.left,
         right: sr.right,
-      });
+      };
+      setBoundsRect((prev) =>
+        sameRect(prev, nextBoundsRect) ? prev : nextBoundsRect,
+      );
     } else {
-      setBoundsRect(null);
+      setBoundsRect((prev) => (prev === null ? prev : null));
     }
   }, [activeSelection, containerRef, scrollContainerRef]);
 
