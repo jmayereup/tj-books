@@ -24,6 +24,16 @@ import type {
 // Shared option / payload types
 // ---------------------------------------------------------------------------
 
+export interface StoryMetadataUpdate {
+  title?: string;
+  description?: string;
+  cefrLevel?: string;
+  genre?: string;
+  language?: string;
+  translationLanguage?: string;
+  editionKey?: string;
+}
+
 export interface MetadataOptions {
   refresh?: boolean;
   storyId?: string;
@@ -90,6 +100,12 @@ export interface IDatabaseService {
     storyId: string,
     description: string,
     title?: string,
+  ): Promise<void>;
+
+  /** Update editable metadata fields on a story. */
+  updateStoryMetadata(
+    storyId: string,
+    updates: StoryMetadataUpdate,
   ): Promise<void>;
 
   /** Toggle a story's public/private visibility. */

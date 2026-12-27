@@ -4,6 +4,7 @@ import {
   Globe,
   Languages,
   Lock,
+  Pencil,
   Share2,
   ShieldAlert,
 } from 'lucide-react';
@@ -18,9 +19,11 @@ import ReadingSyncPrompt from '../components/reader/ReadingSyncPrompt';
 import ShareStoryModal from '../components/reader/ShareStoryModal';
 import SideBySideReader from '../components/reader/SideBySideReader';
 import type { OpenCompareOptions } from '../hooks/useCompareStory';
+import type { StoryMetadataUpdate } from '../services/db';
 import type { IUser } from '../services/types';
 import { useUIStore } from '../store/uiStore';
 import {
+  GENRES,
   type GenerationLimitData,
   getLanguageCodeFromName,
   type Story,
@@ -28,6 +31,7 @@ import {
 } from '../types';
 import { getSiblingEditions } from '../utils/editionUtils';
 import { cleanMarkdownTitle } from '../utils/markdown';
+import { canEditStoryMetadata } from '../utils/permissionUtils';
 
 interface ReaderPageProps {
   currentUser: IUser | null;
@@ -91,6 +95,11 @@ interface ReaderPageProps {
   ) => Promise<void>;
   handleDeleteStory: (bypass?: boolean) => void;
   onFlagStory?: (story: Story) => void;
+  onEditMetadata?: (story: Story) => void;
+  onUpdateStoryMetadata?: (
+    story: Story,
+    updates: StoryMetadataUpdate,
+  ) => Promise<void>;
   isZenMode: boolean;
   setIsZenMode: (zen: boolean) => void;
   handleGenerateGlossary: (
@@ -185,6 +194,8 @@ export default function ReaderPage({
   handleSaveNewChapter,
   handleDeleteStory,
   onFlagStory,
+  onEditMetadata,
+  onUpdateStoryMetadata,
   isZenMode,
   setIsZenMode,
   handleGenerateGlossary,
@@ -244,6 +255,7 @@ export default function ReaderPage({
           handleShareStoryLink={() => handleShareStoryLink(0)}
           handleDeleteStory={() => handleDeleteStory()}
           onStoryUpdated={onStoryUpdated}
+          onUpdateStoryMetadata={onUpdateStoryMetadata}
         />
       </div>
     );
@@ -319,6 +331,19 @@ export default function ReaderPage({
                 <span className="text-[10px] text-slate-400 px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded-full">
                   {selectedStory.language} Graded
                 </span>
+                {selectedStory.genre && (
+                  <span className="text-[10px] text-tj-text-muted px-2 py-0.5 bg-tj-bg-recessed border border-tj-border-main/60 rounded-full font-medium">
+                    {(
+                      GENRES.find((g) => g.id === selectedStory.genre)?.label ||
+                      selectedStory.genre
+                    )
+                      .replace(
+                        /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu,
+                        '',
+                      )
+                      .trim()}
+                  </span>
+                )}
 
                 {/* Public/Private visibility badge toggle */}
                 {currentUser &&
@@ -360,6 +385,20 @@ export default function ReaderPage({
                       )}
                     </button>
                   ))}
+
+                {/* Edit Metadata button for creator or admin */}
+                {canEditStoryMetadata(selectedStory, currentUser) &&
+                  onEditMetadata && (
+                    <button
+                      type="button"
+                      onClick={() => onEditMetadata(selectedStory)}
+                      className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full flex items-center gap-1 cursor-pointer transition-all border bg-tj-bg-recessed hover:bg-tj-primary-light text-tj-text-muted hover:text-tj-primary border-tj-border-main"
+                      title="Edit book metadata (title, description, CEFR level, category)"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>Edit Info</span>
+                    </button>
+                  )}
               </div>
 
               <div className="flex items-center gap-2.5">

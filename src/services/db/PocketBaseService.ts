@@ -24,6 +24,7 @@ import type {
   IDatabaseService,
   MetadataOptions,
   ProfileUpdatePayload,
+  StoryMetadataUpdate,
 } from './DatabaseService';
 import type {
   SavedWordsResponse,
@@ -351,6 +352,26 @@ export class PocketBaseService implements IDatabaseService {
       updates.title = title;
     }
     await pb.collection('stories').update(storyId, updates);
+  }
+
+  async updateStoryMetadata(
+    storyId: string,
+    updates: StoryMetadataUpdate,
+  ): Promise<void> {
+    const payload: Record<string, string> = {};
+    if (updates.title !== undefined) payload.title = updates.title;
+    if (updates.description !== undefined)
+      payload.description = updates.description;
+    if (updates.cefrLevel !== undefined) payload.cefrLevel = updates.cefrLevel;
+    if (updates.genre !== undefined) payload.genre = updates.genre;
+    if (updates.language !== undefined) payload.language = updates.language;
+    if (updates.translationLanguage !== undefined)
+      payload.translationLanguage = updates.translationLanguage;
+    if (updates.editionKey !== undefined)
+      payload.editionKey = updates.editionKey;
+
+    if (Object.keys(payload).length === 0) return;
+    await pb.collection('stories').update(storyId, payload);
   }
 
   async updateStoryVisibility(

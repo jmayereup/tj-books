@@ -8,6 +8,7 @@ import {
   Cloud,
   Flag,
   Lock,
+  Pencil,
   ShieldAlert,
   Star,
   Trash2,
@@ -25,6 +26,7 @@ import {
 } from '../../types';
 import { cleanMarkdownTitle } from '../../utils/markdown';
 import { getModelDisplayName } from '../../utils/modelUtils';
+import { canEditStoryMetadata } from '../../utils/permissionUtils';
 import { countWords } from '../../utils/wordCounter';
 
 const cleanGenreLabel = (label: string) => {
@@ -40,6 +42,7 @@ interface StoryCondensedRowProps {
   // biome-ignore lint/suspicious/noExplicitAny: Matches parent onDelete signature
   onDelete: (storyId: string, e: any) => void;
   onFlagStory?: (story: Story) => void;
+  onEditMetadata?: (story: Story) => void;
   isSaved?: boolean;
   // biome-ignore lint/suspicious/noExplicitAny: Matches parent onToggleSaved signature
   onToggleSaved?: (storyId: string, e: any) => void;
@@ -56,6 +59,7 @@ export default function StoryCondensedRow({
   onSelect,
   onDelete,
   onFlagStory,
+  onEditMetadata,
   isSaved = false,
   onToggleSaved,
   isCachedOffline = false,
@@ -116,6 +120,7 @@ export default function StoryCondensedRow({
   const showBilingualTag = transLangCode && transLangCode !== mainLangCode;
 
   const inRecentlyRead = recentlyRead.some((item) => item.storyId === story.id);
+  const canEditMetadata = canEditStoryMetadata(story, currentUser);
 
   return (
     <motion.div
@@ -338,6 +343,21 @@ export default function StoryCondensedRow({
                 ) : (
                   <Bookmark className="w-3.5 h-3.5" />
                 )}
+              </button>
+            )}
+
+            {/* Edit Book Metadata (Creator / Admin) */}
+            {canEditMetadata && onEditMetadata && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditMetadata(story);
+                }}
+                className="p-1.5 border border-tj-border-main hover:border-tj-primary/50 rounded-xl transition cursor-pointer text-tj-text-muted hover:text-tj-primary hover:bg-tj-primary-light flex items-center justify-center bg-transparent"
+                title="Edit Book Metadata"
+              >
+                <Pencil className="w-3.5 h-3.5" />
               </button>
             )}
 

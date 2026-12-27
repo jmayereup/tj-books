@@ -23,6 +23,7 @@ import QuestionsGenerationToast from './components/app/QuestionsGenerationToast'
 import SettingsModal from './components/app/SettingsModal';
 import StreakCelebrationModal from './components/app/StreakCelebrationModal';
 import UnsavedChangesModal from './components/app/UnsavedChangesModal';
+import EditStoryMetadataModal from './components/library/EditStoryMetadataModal';
 import FlagStoryModal from './components/library/FlagStoryModal';
 import ConvertBookModal from './components/reader/ConvertBookModal';
 import ReaderSkeleton from './components/reader/ReaderSkeleton';
@@ -63,6 +64,7 @@ import {
   type GenerationLimitData,
   incrementStoryCompletion,
   saveUserLookupLimitDebounced,
+  type StoryMetadataUpdate,
 } from './services/db';
 import {
   getStory,
@@ -345,6 +347,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     handleToggleStoryPrivacy: libHandleToggleStoryPrivacy,
     handleRateStory: libHandleRateStory,
     handleSelectStory: libHandleSelectStory,
+    handleUpdateStoryMetadata,
   } = useLibrary({
     currentUser,
     isPaid,
@@ -479,6 +482,37 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
   const handleOpenFlagModal = (story: Story) => {
     setFlaggingStory(story);
     setIsFlagModalOpen(true);
+  };
+
+  const [editingMetadataStory, setEditingMetadataStory] =
+    useState<Story | null>(null);
+
+  const handleOpenEditMetadataModal = (story: Story) => {
+    setEditingMetadataStory(story);
+  };
+
+  const handleSaveStoryMetadata = async (
+    story: Story,
+    updates: StoryMetadataUpdate,
+  ) => {
+    const updated = await handleUpdateStoryMetadata(story, updates);
+    if (selectedStory?.id === story.id) {
+      setSelectedStory((prev) =>
+        prev && prev.id === story.id
+          ? {
+              ...prev,
+              title: updated.title,
+              description: updated.description,
+              cefrLevel: updated.cefrLevel,
+              genre: updated.genre,
+              language: updated.language,
+              translationLanguage: updated.translationLanguage,
+              editionKey: updated.editionKey,
+            }
+          : prev,
+      );
+    }
+    setEditingMetadataStory(null);
   };
 
   useEffect(() => {
@@ -1478,6 +1512,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                     handleDeleteStory(selectedStory.id, null, bypass);
                   }}
                   onFlagStory={handleOpenFlagModal}
+                  onEditMetadata={handleOpenEditMetadataModal}
+                  onUpdateStoryMetadata={handleSaveStoryMetadata}
                   isZenMode={isZenMode}
                   setIsZenMode={setIsZenMode}
                   handleGenerateGlossary={handleGenerateGlossary}
@@ -1545,6 +1581,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   onDownloadStory={handleDownloadStory}
                   handleDeleteStory={handleDeleteStory}
                   onFlagStory={handleOpenFlagModal}
+                  onEditMetadata={handleOpenEditMetadataModal}
                   onConvertStory={handleOpenConvertModal}
                   setActiveTab={setActiveTab}
                   searchQuery={searchQuery}
@@ -1584,6 +1621,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   handleToggleBookshelf={handleToggleBookshelfWithAuth}
                   handleDeleteStory={handleDeleteStory}
                   onFlagStory={handleOpenFlagModal}
+                  onEditMetadata={handleOpenEditMetadataModal}
                   onConvertStory={handleOpenConvertModal}
                   setActiveTab={setActiveTab}
                   searchQuery={searchQuery}
@@ -1790,6 +1828,12 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         story={flaggingStory}
         currentUser={currentUser}
         onSuccess={(msg) => showAlert('Story Flagged', msg, 'info')}
+      />
+      <EditStoryMetadataModal
+        isOpen={Boolean(editingMetadataStory)}
+        onClose={() => setEditingMetadataStory(null)}
+        story={editingMetadataStory}
+        onSave={handleSaveStoryMetadata}
       />
       <ConvertBookModal
         isOpen={Boolean(convertModalStory)}

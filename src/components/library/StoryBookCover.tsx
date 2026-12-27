@@ -41,7 +41,7 @@ export default function StoryBookCover({
   // Reset error whenever story or cover updates
   useEffect(() => {
     setImgError(false);
-  }, [story.cover, story.updated, isGeneratingCover]);
+  }, [story.cover, story.genre, story.updated, isGeneratingCover]);
 
   const isCustom = hasCustomCover(story);
   const coverUrl = getStoryCoverUrl(story);

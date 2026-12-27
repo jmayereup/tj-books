@@ -7,6 +7,7 @@ import {
   Flag,
   Languages,
   Lock,
+  Pencil,
   ShieldAlert,
   Star,
   Trash2,
@@ -26,6 +27,7 @@ import {
 import { hasCustomCover } from '../../utils/coverUtils';
 import { cleanMarkdownTitle } from '../../utils/markdown';
 import { getModelDisplayName } from '../../utils/modelUtils';
+import { canEditStoryMetadata } from '../../utils/permissionUtils';
 import { countWords } from '../../utils/wordCounter';
 import StoryBookCover from './StoryBookCover';
 
@@ -41,6 +43,7 @@ export interface StoryCardProps {
   onSelect: () => void;
   onDelete: (storyId: string, e: any) => void;
   onFlagStory?: (story: Story) => void;
+  onEditMetadata?: (story: Story) => void;
   onConvertStory?: (story: Story) => void;
   isSaved?: boolean;
   onToggleSaved?: (storyId: string, e: any) => void;
@@ -58,6 +61,7 @@ export default function StoryCard({
   onSelect,
   onDelete,
   onFlagStory,
+  onEditMetadata,
   onConvertStory,
   isSaved = false,
   onToggleSaved,
@@ -100,10 +104,12 @@ export default function StoryCard({
 
   // Sync loadedDescription if story object gets updated
   React.useEffect(() => {
-    if (story.description) {
-      setLoadedDescription(story.description);
+    if (story.description !== undefined) {
+      setLoadedDescription(story.description || null);
     }
   }, [story.description]);
+
+  const canEditMetadata = canEditStoryMetadata(story, currentUser);
 
   // Close details overlay when card is scrolled completely out of view
   React.useEffect(() => {
@@ -363,6 +369,21 @@ export default function StoryCard({
                 >
                   Close
                 </button>
+                {canEditMetadata && onEditMetadata && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowDescription(false);
+                      onEditMetadata(story);
+                    }}
+                    className="px-3.5 py-1.5 text-xs font-semibold text-tj-text-main bg-tj-bg-recessed hover:bg-tj-primary-light rounded-xl border border-tj-border-main transition-colors cursor-pointer flex items-center gap-1.5"
+                    title="Edit book metadata"
+                  >
+                    <Pencil className="w-3.5 h-3.5 text-tj-primary" />
+                    <span>Edit Info</span>
+                  </button>
+                )}
                 {onConvertStory &&
                   story.isPublic !== false &&
                   story.copyrightFlag !== true &&
@@ -475,6 +496,19 @@ export default function StoryCard({
               <BookOpenText className="w-3.5 h-3.5" />
             </span>
           ) : null}
+          {canEditMetadata && onEditMetadata && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditMetadata(story);
+              }}
+              className="p-0.5 rounded transition-all cursor-pointer text-tj-text-muted hover:text-tj-primary hover:bg-tj-primary-light dark:hover:bg-tj-primary-light/10"
+              title="Edit Book Metadata"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          )}
           {onToggleSaved && (
             <button
               type="button"

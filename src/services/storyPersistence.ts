@@ -140,8 +140,8 @@ export async function persistStory(
   const storyToSave = {
     ...cleanedStory,
     id: sanitizedId,
-    creatorId: currentUser?.uid || cleanedStory.creatorId,
-    creatorEmail: currentUser?.email || cleanedStory.creatorEmail,
+    creatorId: cleanedStory.creatorId || currentUser?.uid,
+    creatorEmail: cleanedStory.creatorEmail || currentUser?.email,
   } as Story;
 
   const localStory: Story = {

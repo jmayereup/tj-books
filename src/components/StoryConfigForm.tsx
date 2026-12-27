@@ -1,7 +1,6 @@
 import {
   BookText,
   FileText,
-  Globe,
   KeyRound,
   Languages,
   ShieldAlert,
@@ -33,7 +32,6 @@ import {
 import { generatePocketBaseId } from '../utils/storyFactory';
 import AgeVerificationModal from './creator/AgeVerificationModal';
 import CefrLevelSelector from './creator/CefrLevelSelector';
-import EmbedStoryForm from './creator/EmbedStoryForm';
 import GenreSelector from './creator/GenreSelector';
 import ImportTextForm from './creator/ImportTextForm';
 import LanguageSelector from './creator/LanguageSelector';
@@ -71,8 +69,6 @@ interface StoryConfigFormProps {
     skipChapterGeneration?: boolean;
     copyrightFlag?: boolean;
     copyrightFlagReason?: string;
-    embedUrl?: string;
-    sourceType?: string;
   }) => void;
   onImportText?: (config: ImportTextConfig) => void;
   isLoading: boolean;
@@ -298,54 +294,9 @@ export default function StoryConfigForm({
   const [isScratchMode, setIsScratchMode] = useState(false);
 
   // Creation mode states
-  const [creationMode, setCreationMode] = useState<
-    'generate' | 'import_text' | 'gemini_embed'
-  >('generate');
-  const [embedUrl, setEmbedUrl] = useState('');
-  const [embedStoryTitle, setEmbedStoryTitle] = useState('');
-  const [embedDescription, setEmbedDescription] = useState('');
-  const [embedUrlError, setEmbedUrlError] = useState('');
-
-  const handleImportGeminiSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedUrl = embedUrl.trim();
-    if (!trimmedUrl) {
-      setEmbedUrlError('Please enter a valid Gemini share link.');
-      return;
-    }
-    if (
-      !trimmedUrl.startsWith('http://') &&
-      !trimmedUrl.startsWith('https://')
-    ) {
-      setEmbedUrlError('Link must start with https://');
-      return;
-    }
-    if (
-      !trimmedUrl.includes('gemini.google.com') &&
-      !trimmedUrl.includes('share.gemini.google')
-    ) {
-      setEmbedUrlError(
-        'URL must be a valid Google Gemini share link (e.g. https://share.gemini.google/...)',
-      );
-      return;
-    }
-    setEmbedUrlError('');
-
-    onSubmit({
-      language,
-      cefrLevel,
-      genre,
-      totalChapters: 1,
-      promptNotes: 'Imported Gemini Storybook',
-      chapterLength: 300,
-      storyTitle: embedStoryTitle.trim() || 'Gemini Storybook',
-      description: embedDescription.trim(),
-      isPublic,
-      embedUrl: trimmedUrl,
-      sourceType: 'gemini_storybook',
-      coverModel: selectedCoverModel,
-    });
-  };
+  const [creationMode, setCreationMode] = useState<'generate' | 'import_text'>(
+    'generate',
+  );
 
   const handleLevelChange = (lvl: string) => {
     setCefrLevel(lvl);
@@ -766,9 +717,7 @@ export default function StoryConfigForm({
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {creationMode === 'generate'
                     ? 'Step 1 of 2: Configure narrative parameters'
-                    : creationMode === 'import_text'
-                      ? 'Paste or upload a text to split into chapters with a glossary'
-                      : 'Import an interactive Gemini Storybook via link'}
+                    : 'Paste or upload a text to split into chapters with a glossary'}
                 </p>
               </div>
             </div>
@@ -858,18 +807,6 @@ export default function StoryConfigForm({
                 <FileText className="w-4 h-4 shrink-0" />
                 <span className="truncate">Import Text</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setCreationMode('gemini_embed')}
-                className={`flex-1 py-2.5 px-2.5 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  creationMode === 'gemini_embed'
-                    ? 'bg-white dark:bg-slate-700 text-tj-primary dark:text-tj-primary-hover shadow-xs border border-slate-200/50 dark:border-slate-600/50'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <Globe className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
-                <span className="truncate">Gemini Link</span>
-              </button>
             </div>
 
             {creationMode === 'import_text' ? (
@@ -899,29 +836,6 @@ export default function StoryConfigForm({
                 onShowDefaultModelInfo={() => setShowDefaultModelInfo(true)}
                 onLogin={onLogin}
                 onSubmit={(cfg) => onImportText?.(cfg)}
-              />
-            ) : creationMode === 'gemini_embed' ? (
-              <EmbedStoryForm
-                embedUrl={embedUrl}
-                setEmbedUrl={setEmbedUrl}
-                embedUrlError={embedUrlError}
-                setEmbedUrlError={setEmbedUrlError}
-                embedStoryTitle={embedStoryTitle}
-                setEmbedStoryTitle={setEmbedStoryTitle}
-                embedDescription={embedDescription}
-                setEmbedDescription={setEmbedDescription}
-                language={language}
-                onLanguageChange={handleLanguageChange}
-                sortedLanguages={sortedLanguages}
-                cefrLevel={cefrLevel}
-                onLevelChange={handleLevelChange}
-                genre={genre}
-                setGenre={setGenre}
-                isPublic={isPublic}
-                setIsPublic={setIsPublic}
-                isLoading={isLoading}
-                disabled={!hasCreationAccess}
-                onSubmit={handleImportGeminiSubmit}
               />
             ) : (
               <form onSubmit={handleRequestOutline} className="space-y-6">

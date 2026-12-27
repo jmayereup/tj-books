@@ -32,6 +32,19 @@ export const canOverrideConversionDefaults = (
 ): boolean => isAdmin || Boolean(customOpenRouterKey?.trim());
 
 /**
+ * Returns true if the user can edit a story's metadata (Admin or story creator).
+ */
+export const canEditStoryMetadata = (
+  story: { creatorId?: string } | null | undefined,
+  currentUser: { uid: string; isAdmin?: boolean } | null | undefined,
+): boolean =>
+  Boolean(
+    story &&
+      currentUser &&
+      (currentUser.isAdmin === true || story.creatorId === currentUser.uid),
+  );
+
+/**
  * Returns the number of chapters the user has converted today (UTC date).
  */
 export const getDailyConvertedChaptersUsed = (

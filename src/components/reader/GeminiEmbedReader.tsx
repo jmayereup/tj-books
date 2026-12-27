@@ -14,8 +14,16 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import React, { useState } from 'react';
-import { updateStoryDescription } from '../../services/db';
-import type { Story } from '../../types';
+import {
+  type StoryMetadataUpdate,
+  updateStoryMetadata,
+} from '../../services/db';
+import {
+  CEFR_LEVELS,
+  GENRES,
+  type Story,
+  WRITING_TYPE_GENRES,
+} from '../../types';
 import { getStoryCoverUrl } from '../../utils/coverUtils';
 
 interface GeminiEmbedReaderProps {
@@ -27,6 +35,10 @@ interface GeminiEmbedReaderProps {
   handleShareStoryLink: () => void;
   handleDeleteStory?: () => void;
   onStoryUpdated?: (updatedStory: Story) => void;
+  onUpdateStoryMetadata?: (
+    story: Story,
+    updates: StoryMetadataUpdate,
+  ) => Promise<void>;
 }
 
 export default function GeminiEmbedReader({
@@ -38,12 +50,16 @@ export default function GeminiEmbedReader({
   handleShareStoryLink,
   handleDeleteStory,
   onStoryUpdated,
+  onUpdateStoryMetadata,
 }: GeminiEmbedReaderProps) {
   const [isEditing, setIsEditing] = useState(!story.description);
   const [editTitle, setEditTitle] = useState(story.title || '');
   const [editDescription, setEditDescription] = useState(
     story.description || '',
   );
+  const [editCefrLevel, setEditCefrLevel] = useState(story.cefrLevel || 'A1');
+  const [editGenre, setEditGenre] = useState(story.genre || 'adventure');
+  const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [imgError, setImgError] = useState(false);
 
@@ -54,8 +70,17 @@ export default function GeminiEmbedReader({
   React.useEffect(() => {
     setEditTitle(story.title || '');
     setEditDescription(story.description || '');
+    setEditCefrLevel(story.cefrLevel || 'A1');
+    setEditGenre(story.genre || 'adventure');
+    setSaveError('');
     setImgError(false);
-  }, [story.id, story.title, story.description]);
+  }, [
+    story.id,
+    story.title,
+    story.description,
+    story.cefrLevel,
+    story.genre,
+  ]);
 
   const isSavedInBookshelf = bookshelf.includes(story.id);
   const isOwner =
@@ -67,24 +92,33 @@ export default function GeminiEmbedReader({
 
   const handleSaveEdit = async () => {
     setIsSaving(true);
+    setSaveError('');
     try {
       const newTitle = editTitle.trim() || story.title;
       const newDesc = editDescription.trim();
-
-      await updateStoryDescription(story.id, newDesc, newTitle);
-
-      const updatedStory: Story = {
-        ...story,
+      const updates: StoryMetadataUpdate = {
         title: newTitle,
         description: newDesc,
+        cefrLevel: editCefrLevel,
+        genre: editGenre,
       };
 
-      if (onStoryUpdated) {
-        onStoryUpdated(updatedStory);
+      if (onUpdateStoryMetadata) {
+        await onUpdateStoryMetadata(story, updates);
+      } else {
+        await updateStoryMetadata(story.id, updates);
+        const updatedStory: Story = {
+          ...story,
+          ...updates,
+        };
+        if (onStoryUpdated) {
+          onStoryUpdated(updatedStory);
+        }
       }
       setIsEditing(false);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to update story details:', err);
+      setSaveError(err?.message || 'Failed to update story details.');
     } finally {
       setIsSaving(false);
     }
@@ -113,6 +147,19 @@ export default function GeminiEmbedReader({
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-tj-primary/10 text-tj-primary border border-tj-primary/20">
                 {story.cefrLevel}
               </span>
+              {story.genre && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-tj-bg-recessed text-tj-text-muted border border-tj-border-main">
+                  {(
+                    GENRES.find((g) => g.id === story.genre)?.label ||
+                    story.genre
+                  )
+                    .replace(
+                      /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu,
+                      '',
+                    )
+                    .trim()}
+                </span>
+              )}
             </div>
             {story.description ? (
               <p className="text-xs text-tj-text-muted leading-relaxed max-w-xl">
@@ -135,6 +182,9 @@ export default function GeminiEmbedReader({
               onClick={() => {
                 setEditTitle(story.title || '');
                 setEditDescription(story.description || '');
+                setEditCefrLevel(story.cefrLevel || 'A1');
+                setEditGenre(story.genre || 'adventure');
+                setSaveError('');
                 setIsEditing(!isEditing);
               }}
               className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
@@ -265,6 +315,80 @@ export default function GeminiEmbedReader({
                   className="w-full px-3.5 py-2.5 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main text-sm focus:ring-2 focus:ring-tj-primary outline-none resize-none"
                 />
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="gemini-edit-cefr"
+                    className="block text-xs font-semibold text-tj-text-muted mb-1"
+                  >
+                    CEFR Level
+                  </label>
+                  <select
+                    id="gemini-edit-cefr"
+                    value={editCefrLevel}
+                    onChange={(e) => setEditCefrLevel(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main text-sm focus:ring-2 focus:ring-tj-primary outline-none cursor-pointer"
+                  >
+                    {CEFR_LEVELS.map((lvl) => (
+                      <option key={lvl.code} value={lvl.code}>
+                        {lvl.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="gemini-edit-genre"
+                    className="block text-xs font-semibold text-tj-text-muted mb-1"
+                  >
+                    Category / Genre
+                  </label>
+                  <select
+                    id="gemini-edit-genre"
+                    value={editGenre}
+                    onChange={(e) => setEditGenre(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-tj-border-main bg-tj-bg-recessed text-tj-text-main text-sm focus:ring-2 focus:ring-tj-primary outline-none cursor-pointer"
+                  >
+                    {editGenre && !GENRES.some((g) => g.id === editGenre) && (
+                      <option value={editGenre}>{editGenre}</option>
+                    )}
+                    <optgroup label="Narrative / Fiction">
+                      {WRITING_TYPE_GENRES.narrative.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Expository / Non-Fiction">
+                      {WRITING_TYPE_GENRES.expository.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Analytical">
+                      {WRITING_TYPE_GENRES.analytical.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Descriptive">
+                      {WRITING_TYPE_GENRES.descriptive.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+              </div>
+
+              {saveError && (
+                <p className="text-xs text-rose-500 font-medium">{saveError}</p>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -282,7 +406,7 @@ export default function GeminiEmbedReader({
                 className="px-5 py-2 text-xs font-bold text-white bg-tj-primary hover:bg-tj-primary-hover rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>{isSaving ? 'Saving...' : 'Save Description'}</span>
+                <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
               </button>
             </div>
           </motion.div>

@@ -21,7 +21,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_CONVERSION_COVER_MODEL,
   DEFAULT_CONVERSION_GLOSSARY_MODEL,
-  DEFAULT_CONVERSION_MODEL,
+  getDefaultConversionConfig,
 } from '../constants/models';
 import { createStory, dbService } from '../services/db';
 import { saveStory as saveStoryToOffline } from '../services/storage/offlineStorage';
@@ -48,7 +48,6 @@ import {
   resolveActionableModel,
 } from '../utils/modelUtils';
 import {
-  canCreateNewBooks,
   canOverrideConversionDefaults,
   checkConversionPermission,
   checkGenerationPermission,
@@ -80,7 +79,6 @@ export interface StoryConfig {
   skipChapterGeneration?: boolean;
   copyrightFlag?: boolean;
   copyrightFlagReason?: string;
-  embedUrl?: string;
   sourceType?: 'native' | 'gemini_storybook' | 'external' | 'imported_text';
   sourceStoryId?: string;
   editionGroupId?: string;
@@ -714,40 +712,6 @@ export const useStoryGeneration = (
       return;
     }
 
-    if (config.embedUrl) {
-      try {
-        setIsGenerating(true);
-        const newStoryId = config.storyId || generatePocketBaseId();
-        const newStory = buildStory({
-          storyId: newStoryId,
-          config: {
-            ...config,
-            totalChapters: 1,
-            sourceType: config.sourceType || 'gemini_storybook',
-          },
-          chapters: [],
-          currentUser,
-          initialCreditsEstimate: 0,
-          creditsCharged: 0,
-        });
-        newStory.isCompleted = true;
-        newStory.isUnsaved = true;
-
-        await dbService.createStory(newStory);
-        newStory.isUnsaved = false;
-        onStoryCreated(newStory);
-      } catch (err: any) {
-        showAlert(
-          'Story Import Failed',
-          err.message || 'Failed to save embedded Gemini story.',
-          'error',
-        );
-      } finally {
-        setIsGenerating(false);
-      }
-      return;
-    }
-
     if (
       !isPaid &&
       !isAdmin &&
@@ -1169,14 +1133,6 @@ export const useStoryGeneration = (
       return 'failed';
     }
 
-    const hasUnlimitedAccess = canCreateNewBooks(
-      isAdmin,
-      isPaid,
-      customOpenRouterKey,
-    );
-    const resolvedModel = hasUnlimitedAccess
-      ? config.model || DEFAULT_CONVERSION_MODEL
-      : DEFAULT_CONVERSION_MODEL;
     const canOverrideDefaults = canOverrideConversionDefaults(
       isAdmin,
       customOpenRouterKey,
@@ -1191,6 +1147,20 @@ export const useStoryGeneration = (
         useUIStore.getState().translationTargetLanguage ||
         'English'
       : '';
+    const defaultConversion = getDefaultConversionConfig({
+      targetLanguage: config.language,
+      sourceLanguage: sourceStory.language,
+      translationLanguage: isBilingual
+        ? resolvedTranslationLanguage
+        : undefined,
+      isBilingual,
+    });
+    const resolvedModel = canOverrideDefaults
+      ? config.model || defaultConversion.model
+      : defaultConversion.model;
+    const resolvedThinkingLevel = canOverrideDefaults
+      ? config.thinkingLevel || defaultConversion.thinkingLevel
+      : defaultConversion.thinkingLevel;
     const resolvedGenerateGlossary = isBilingual
       ? false
       : canOverrideDefaults && typeof config.generateGlossary === 'boolean'
@@ -1239,7 +1209,7 @@ export const useStoryGeneration = (
           generateGlossary: resolvedGenerateGlossary,
           glossaryLanguage: resolvedGlossaryLanguage,
           glossaryModel: resolvedGlossaryModel,
-          thinkingLevel: config.thinkingLevel,
+          thinkingLevel: resolvedThinkingLevel,
           thinkingBudget: config.thinkingBudget,
           temperature: config.temperature,
           userId: currentUser.uid,
@@ -1303,7 +1273,7 @@ export const useStoryGeneration = (
               description: sourceStory.description || '',
               model: resolvedModel,
               coverModel: resolvedCoverModel,
-              thinkingLevel: config.thinkingLevel,
+              thinkingLevel: resolvedThinkingLevel,
               thinkingBudget: config.thinkingBudget,
               temperature: config.temperature,
               translationLanguage: resolvedTranslationLanguage,

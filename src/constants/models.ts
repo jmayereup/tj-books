@@ -1,3 +1,5 @@
+import { SUPPORTED_LANGUAGES } from '../types';
+
 /**
  * AI model definitions shared across StoryConfigForm (UI) and App.tsx (display logic).
  * Moving these here prevents two sources of truth for model IDs and pricing.
@@ -103,8 +105,114 @@ export const FREE_MODEL_IDS = new Set<string>([
   'z-ai/glm-5.3-flash',
 ]);
 
-/** Default model used for converting existing library books across all tiers. */
-export const DEFAULT_CONVERSION_MODEL = '~google/gemini-neon-latest';
+/** Default model used for converting common-language books. */
+export const DEFAULT_CONVERSION_MODEL_COMMON = '~openai/gpt-luna-latest';
+
+/** Default model used for converting less-common-language books. */
+export const DEFAULT_CONVERSION_MODEL_LESS_COMMON =
+  '~google/gemini-flash-latest';
+
+/** Default thinking level for common-language conversions (chapters). */
+export const DEFAULT_CONVERSION_THINKING_COMMON = 'medium';
+
+/** Default thinking level for less-common-language conversions (chapters). */
+export const DEFAULT_CONVERSION_THINKING_LESS_COMMON = 'low';
+
+/** Safe fallback default model used for converting existing library books. */
+export const DEFAULT_CONVERSION_MODEL = DEFAULT_CONVERSION_MODEL_LESS_COMMON;
+
+/** ISO codes of common high-resource languages routed to GPT Luna Latest. */
+export const COMMON_CONVERSION_LANGUAGE_CODES = new Set<string>([
+  'en',
+  'es',
+  'fr',
+  'de',
+  'it',
+  'pt',
+  'nl',
+  'ja',
+  'zh',
+  'ko',
+  'ru',
+]);
+
+export interface DefaultConversionConfig {
+  model: string;
+  thinkingLevel: 'low' | 'medium';
+  tier: 'common' | 'less_common';
+}
+
+function resolveStrictLanguageCode(lang?: string | null): string | null {
+  if (!lang) return null;
+  const normalized = lang.trim().toLowerCase();
+  if (!normalized) return null;
+  const match = SUPPORTED_LANGUAGES.find(
+    (l) =>
+      l.code.toLowerCase() === normalized ||
+      l.name.toLowerCase() === normalized ||
+      l.nativeName.toLowerCase() === normalized,
+  );
+  return match ? match.code.toLowerCase() : null;
+}
+
+/**
+ * Resolves the default conversion model and thinking level for a language pair.
+ * Uses the common tier ONLY when every non-empty involved language strictly
+ * matches a code in COMMON_CONVERSION_LANGUAGE_CODES.
+ */
+export function getDefaultConversionConfig(params?: {
+  targetLanguage?: string | null;
+  sourceLanguage?: string | null;
+  translationLanguage?: string | null;
+  isBilingual?: boolean;
+}): DefaultConversionConfig {
+  const candidates: string[] = [];
+  if (params?.targetLanguage?.trim()) {
+    candidates.push(params.targetLanguage.trim());
+  }
+  if (params?.sourceLanguage?.trim()) {
+    candidates.push(params.sourceLanguage.trim());
+  }
+  if (params?.isBilingual !== false && params?.translationLanguage?.trim()) {
+    candidates.push(params.translationLanguage.trim());
+  }
+
+  if (candidates.length === 0) {
+    return {
+      model: DEFAULT_CONVERSION_MODEL_LESS_COMMON,
+      thinkingLevel: DEFAULT_CONVERSION_THINKING_LESS_COMMON,
+      tier: 'less_common',
+    };
+  }
+
+  const allCommon = candidates.every((lang) => {
+    const code = resolveStrictLanguageCode(lang);
+    return code !== null && COMMON_CONVERSION_LANGUAGE_CODES.has(code);
+  });
+
+  if (allCommon) {
+    return {
+      model: DEFAULT_CONVERSION_MODEL_COMMON,
+      thinkingLevel: DEFAULT_CONVERSION_THINKING_COMMON,
+      tier: 'common',
+    };
+  }
+
+  return {
+    model: DEFAULT_CONVERSION_MODEL_LESS_COMMON,
+    thinkingLevel: DEFAULT_CONVERSION_THINKING_LESS_COMMON,
+    tier: 'less_common',
+  };
+}
+
+export function getDefaultConversionModel(params?: {
+  targetLanguage?: string | null;
+  sourceLanguage?: string | null;
+  translationLanguage?: string | null;
+  isBilingual?: boolean;
+}): string {
+  return getDefaultConversionConfig(params).model;
+}
 
 /** Default cover image model used for converted library books unless overridden by Admin/BYOK. */
 export const DEFAULT_CONVERSION_COVER_MODEL = 'meta/muse-image-2';

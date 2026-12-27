@@ -6,6 +6,8 @@ import {
   fetchStoriesMetadata,
   fetchStory,
   rateStory,
+  type StoryMetadataUpdate,
+  updateStoryMetadata,
   updateStoryVisibility,
 } from '../services/db';
 import {
@@ -17,7 +19,8 @@ import {
   saveStory,
 } from '../services/storage/offlineStorage';
 import type { IUser } from '../services/types';
-import type { Story } from '../types';
+import { buildEditionKey, type Story } from '../types';
+import { canEditStoryMetadata } from '../utils/permissionUtils';
 
 interface UseLibraryOptions {
   currentUser: IUser | null;
@@ -425,6 +428,90 @@ export function useLibrary(options: UseLibraryOptions) {
       }
     };
 
+    const handleUpdateStoryMetadata = async (
+      story: Story,
+      updates: StoryMetadataUpdate,
+    ): Promise<Story> => {
+      if (!canEditStoryMetadata(story, currentUser)) {
+        throw new Error("You are not authorized to edit this book's metadata.");
+      }
+
+      const cleanUpdates: StoryMetadataUpdate = {};
+      if (updates.title !== undefined) {
+        const trimmedTitle = updates.title.trim();
+        if (!trimmedTitle) {
+          throw new Error('Book title cannot be empty.');
+        }
+        cleanUpdates.title = trimmedTitle;
+      }
+      if (updates.description !== undefined) {
+        cleanUpdates.description = updates.description.trim();
+      }
+      if (updates.cefrLevel !== undefined) {
+        cleanUpdates.cefrLevel = updates.cefrLevel;
+      }
+      if (updates.genre !== undefined) {
+        cleanUpdates.genre = updates.genre;
+      }
+      if (updates.language !== undefined) {
+        cleanUpdates.language = updates.language;
+      }
+      if (updates.translationLanguage !== undefined) {
+        cleanUpdates.translationLanguage = updates.translationLanguage;
+      }
+
+      const editionFieldChanged =
+        cleanUpdates.cefrLevel !== undefined ||
+        cleanUpdates.language !== undefined ||
+        cleanUpdates.translationLanguage !== undefined;
+      if (story.editionGroupId && story.editionKey && editionFieldChanged) {
+        cleanUpdates.editionKey = buildEditionKey(
+          story.editionGroupId,
+          cleanUpdates.language ?? story.language,
+          cleanUpdates.cefrLevel ?? story.cefrLevel,
+          cleanUpdates.translationLanguage !== undefined
+            ? cleanUpdates.translationLanguage
+            : story.translationLanguage,
+        );
+      }
+
+      if (!story.isUnsaved) {
+        try {
+          await updateStoryMetadata(story.id, cleanUpdates);
+        } catch (err: any) {
+          const responseData = err?.response?.data || err?.data || {};
+          const msg = String(err?.message || '');
+          if (
+            responseData?.editionKey ||
+            msg.includes('editionKey') ||
+            msg.toUpperCase().includes('UNIQUE')
+          ) {
+            throw new Error(
+              'Another edition of this book already exists with that language and CEFR level.',
+            );
+          }
+          throw err;
+        }
+      }
+
+      const applyUpdates = (list: Story[]) =>
+        list.map((s) => (s.id === story.id ? { ...s, ...cleanUpdates } : s));
+      setPublicStories(applyUpdates);
+      setPrivateStories(applyUpdates);
+      setOfflineCachedStories(applyUpdates);
+
+      const cached = await getStory(story.id);
+      if (cached) {
+        await saveStory({ ...cached, ...cleanUpdates });
+      }
+
+      if (!story.isUnsaved && story.isPublic !== false) {
+        loadStoriesMetadata({ refresh: true, storyId: story.id });
+      }
+
+      return { ...story, ...cleanUpdates };
+    };
+
     // Load stories metadata on login/logout or tab switch
     // biome-ignore lint/correctness/useExhaustiveDependencies: Refetch metadata on authentication status changes
     useEffect(() => {
@@ -450,5 +537,6 @@ export function useLibrary(options: UseLibraryOptions) {
       handleDeleteStory,
       handleToggleStoryPrivacy,
       handleRateStory,
+      handleUpdateStoryMetadata,
     };
   }

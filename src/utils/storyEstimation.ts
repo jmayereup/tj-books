@@ -7,7 +7,11 @@
  * complete story history as input, so costs grow progressively with each batch.
  */
 
-import { AI_MODELS, FRONTIER_LATEST_MODELS } from '../constants/models';
+import {
+  AI_MODELS,
+  DEFAULT_CONVERSION_MODEL_LESS_COMMON,
+  FRONTIER_LATEST_MODELS,
+} from '../constants/models';
 
 /** Returns the recommended chapter word count for a CEFR level. */
 export const getRecommendedWordCount = (level: string): number => {
@@ -155,6 +159,7 @@ export const calculateConversionEstimatedUsage = (
   avgWordCount: number,
   modelId: string,
   isBilingual: boolean,
+  thinkingLevel: string = 'low',
 ): UsageEstimate => {
   const tokenPerWord = 1.33;
   const safeWordCount = Math.max(100, avgWordCount || 300);
@@ -162,15 +167,30 @@ export const calculateConversionEstimatedUsage = (
   const model =
     AI_MODELS.find((m) => m.id === modelId) ||
     FRONTIER_LATEST_MODELS.find((m) => m.id === modelId) ||
-    FRONTIER_LATEST_MODELS.find((m) => m.id === '~google/gemini-neon-latest') ||
+    FRONTIER_LATEST_MODELS.find(
+      (m) => m.id === DEFAULT_CONVERSION_MODEL_LESS_COMMON,
+    ) ||
     AI_MODELS[0];
 
   const batchSize = isBilingual || safeWordCount > 500 ? 2 : 3;
   const batchCount = Math.max(1, Math.ceil(chapters / batchSize));
 
+  const normalizedThinking = (thinkingLevel || 'low').toLowerCase();
+  const stage1ReasoningTokens = normalizedThinking === 'disabled' ? 0 : 800;
+  const batchReasoningTokens =
+    normalizedThinking === 'disabled'
+      ? 0
+      : normalizedThinking === 'minimal'
+        ? 400
+        : normalizedThinking === 'low'
+          ? 1200
+          : normalizedThinking === 'medium'
+            ? 3000
+            : 5500;
+
   // Stage 1: Title, synopsis, and style guide
   const stage1InputTokens = 1800;
-  const stage1OutputTokens = 700;
+  const stage1OutputTokens = 700 + stage1ReasoningTokens;
 
   // Stage 2: Bounded per-batch input (source slice + style guide + rolling tail)
   const perChapterInputTokens = Math.round(safeWordCount * tokenPerWord);
@@ -184,7 +204,9 @@ export const calculateConversionEstimatedUsage = (
     batchCount * staticBatchInputOverhead +
     chapters * perChapterInputTokens;
   const totalOutputTokens =
-    stage1OutputTokens + chapters * perChapterOutputTokens;
+    stage1OutputTokens +
+    batchCount * batchReasoningTokens +
+    chapters * perChapterOutputTokens;
 
   const inputCost = (totalInputTokens / 1_000_000) * model.inputCost1M;
   const outputCost = (totalOutputTokens / 1_000_000) * model.outputCost1M;

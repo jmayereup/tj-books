@@ -13,13 +13,17 @@ import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
 // Firestore import removed to operate in-memory
 import {
+  buildEditionKey,
+  CEFR_LEVELS,
   type Chapter,
   type ChapterQuestions,
+  GENRES,
   getLineHeightMultiplier,
   hasChapterQuestions,
   type Story,
   SUPPORTED_LANGUAGES,
   type VocabularyTerm,
+  WRITING_TYPE_GENRES,
 } from '../../types';
 import { buildApiHeaders } from '../../utils/modelUtils';
 import { canOverrideConversionDefaults } from '../../utils/permissionUtils';
@@ -54,6 +58,8 @@ export default function ChapterEditForm({
   const { currentUser } = useAuthStore();
   const [editStoryTitle, setEditStoryTitle] = useState<string>('');
   const [editStoryDescription, setEditStoryDescription] = useState<string>('');
+  const [editCefrLevel, setEditCefrLevel] = useState<string>('A1');
+  const [editGenre, setEditGenre] = useState<string>('adventure');
   const [editTitle, setEditTitle] = useState<string>('');
   const [editContent, setEditContent] = useState<string>('');
   const [editVocabulary, setEditVocabulary] = useState<VocabularyTerm[]>([]);
@@ -105,6 +111,8 @@ export default function ChapterEditForm({
   useEffect(() => {
     setEditStoryTitle(story.title);
     setEditStoryDescription(story.description || '');
+    setEditCefrLevel(story.cefrLevel || 'A1');
+    setEditGenre(story.genre || 'adventure');
     setEditTitle(activeChapter.title);
     setEditContent(activeChapter.content);
     setEditVocabulary(activeChapter.vocabulary || []);
@@ -117,7 +125,7 @@ export default function ChapterEditForm({
       })),
     });
     setQuestionsError(null);
-  }, [activeChapter, story.title, story.description]);
+  }, [activeChapter, story.title, story.description, story.cefrLevel, story.genre]);
 
   const isBilingualLevel =
     story.cefrLevel === 'Pre-A1' || story.cefrLevel === 'A1';
@@ -336,9 +344,23 @@ export default function ChapterEditForm({
         ...story,
         title: editStoryTitle.trim(),
         description: editStoryDescription.trim(),
+        cefrLevel: editCefrLevel,
+        genre: editGenre,
         chapters: updatedChapters,
         isUnsaved: false,
       };
+      if (
+        story.editionGroupId &&
+        story.editionKey &&
+        editCefrLevel !== story.cefrLevel
+      ) {
+        updatedStory.editionKey = buildEditionKey(
+          story.editionGroupId,
+          story.language,
+          editCefrLevel,
+          story.translationLanguage,
+        );
+      }
 
       if (onStoryUpdated) {
         onStoryUpdated(updatedStory);
@@ -391,6 +413,76 @@ export default function ChapterEditForm({
           className="w-full text-sm bg-transparent border border-transparent border-b-tj-border-main focus:border-tj-primary focus:rounded focus:outline-none focus:ring-0 transition-all px-1 py-1.5 font-sans resize-y leading-relaxed"
           placeholder="Story Description"
         />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label
+            htmlFor="chapter-edit-cefr"
+            className="block text-[10px] font-bold uppercase tracking-wider text-tj-text-muted mb-1.5"
+          >
+            CEFR Level
+          </label>
+          <select
+            id="chapter-edit-cefr"
+            value={editCefrLevel}
+            onChange={(e) => setEditCefrLevel(e.target.value)}
+            className="w-full text-xs font-semibold px-3 py-2 bg-tj-bg-recessed border border-tj-border-main rounded-lg text-tj-text-main focus:border-tj-primary focus:outline-none cursor-pointer"
+          >
+            {CEFR_LEVELS.map((lvl) => (
+              <option key={lvl.code} value={lvl.code}>
+                {lvl.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor="chapter-edit-genre"
+            className="block text-[10px] font-bold uppercase tracking-wider text-tj-text-muted mb-1.5"
+          >
+            Category / Genre
+          </label>
+          <select
+            id="chapter-edit-genre"
+            value={editGenre}
+            onChange={(e) => setEditGenre(e.target.value)}
+            className="w-full text-xs font-semibold px-3 py-2 bg-tj-bg-recessed border border-tj-border-main rounded-lg text-tj-text-main focus:border-tj-primary focus:outline-none cursor-pointer"
+          >
+            {editGenre && !GENRES.some((g) => g.id === editGenre) && (
+              <option value={editGenre}>{editGenre}</option>
+            )}
+            <optgroup label="Narrative / Fiction">
+              {WRITING_TYPE_GENRES.narrative.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Expository / Non-Fiction">
+              {WRITING_TYPE_GENRES.expository.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Analytical">
+              {WRITING_TYPE_GENRES.analytical.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Descriptive">
+              {WRITING_TYPE_GENRES.descriptive.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
       </div>
 
       <div>

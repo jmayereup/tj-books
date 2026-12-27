@@ -26,6 +26,7 @@ interface BookshelfPageProps {
     bypass?: boolean,
   ) => void;
   onFlagStory?: (story: Story) => void;
+  onEditMetadata?: (story: Story) => void;
   onConvertStory?: (story: Story) => void;
   setActiveTab: (
     tab: 'browse' | 'bookshelf' | 'create' | 'practice' | 'admin' | 'about',
@@ -62,6 +63,7 @@ export default function BookshelfPage({
   handleToggleBookshelf,
   handleDeleteStory,
   onFlagStory,
+  onEditMetadata,
   onConvertStory,
   setActiveTab,
   searchQuery,
@@ -127,6 +129,7 @@ export default function BookshelfPage({
         onDownloadStory={onDownloadStory}
         onDeleteStory={(storyId, e) => handleDeleteStory(storyId, e as any)}
         onFlagStory={onFlagStory}
+        onEditMetadata={onEditMetadata}
         onConvertStory={onConvertStory}
         setActiveTab={setActiveTab}
         searchQuery={searchQuery}

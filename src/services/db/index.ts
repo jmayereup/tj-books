@@ -24,8 +24,11 @@ import type {
   IDatabaseService,
   MetadataOptions,
   ProfileUpdatePayload,
+  StoryMetadataUpdate,
 } from './DatabaseService';
 import { PocketBaseService } from './PocketBaseService';
+
+export type { StoryMetadataUpdate };
 
 // ---------------------------------------------------------------------------
 // Active provider instance
@@ -82,6 +85,10 @@ export const updateStoryDescription = (
   description: string,
   title?: string,
 ) => dbService.updateStoryDescription(storyId, description, title);
+export const updateStoryMetadata = (
+  storyId: string,
+  updates: StoryMetadataUpdate,
+) => dbService.updateStoryMetadata(storyId, updates);
 export const updateStoryVisibility = (storyId: string, isPublic: boolean) =>
   dbService.updateStoryVisibility(storyId, isPublic);
 export const updateStoryModel = (storyId: string, model: string) =>

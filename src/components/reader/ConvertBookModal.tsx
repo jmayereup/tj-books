@@ -15,6 +15,7 @@ import {
   DEFAULT_CONVERSION_COVER_MODEL,
   DEFAULT_CONVERSION_MODEL,
   FREE_DAILY_CONVERSION_CHAPTER_LIMIT,
+  getDefaultConversionConfig,
 } from '../../constants/models';
 import type {
   ConvertBookConfig,
@@ -118,6 +119,10 @@ export default function ConvertBookModal({
   );
   const [glossaryOption, setGlossaryOption] = useState<string>('same');
   const [thinkingOption, setThinkingOption] = useState<string>('low');
+  const [hasManualModelOverride, setHasManualModelOverride] =
+    useState<boolean>(false);
+  const [hasManualThinkingOverride, setHasManualThinkingOverride] =
+    useState<boolean>(false);
   const [temperature, setTemperature] = useState<number>(0.6);
   const [showModelInfo, setShowModelInfo] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -135,17 +140,33 @@ export default function ConvertBookModal({
         : sourceCode !== 'en'
           ? 'en'
           : 'es';
+    const initialTargetName =
+      SUPPORTED_LANGUAGES.find((l) => l.code === fallbackCode)?.name ||
+      'English';
+    const initialLevel = sourceStory.cefrLevel || 'B1';
+    const initialTranslationLang =
+      storeTranslationLang || (fallbackCode === 'en' ? 'Spanish' : 'English');
+    const initialIsBilingual =
+      initialLevel === 'Pre-A1' || initialLevel === 'A1';
+    const initialDefaults = getDefaultConversionConfig({
+      targetLanguage: initialTargetName,
+      sourceLanguage: sourceStory.language,
+      translationLanguage: initialIsBilingual
+        ? initialTranslationLang
+        : undefined,
+      isBilingual: initialIsBilingual,
+    });
     setTargetLangCode(fallbackCode);
     setIsLangCollapsed(true);
-    setTargetCefrLevel(sourceStory.cefrLevel || 'B1');
-    setTranslationLang(
-      storeTranslationLang || (fallbackCode === 'en' ? 'Spanish' : 'English'),
-    );
+    setTargetCefrLevel(initialLevel);
+    setTranslationLang(initialTranslationLang);
     setPacingMode('original');
-    setSelectedModel(DEFAULT_CONVERSION_MODEL);
+    setSelectedModel(initialDefaults.model);
     setSelectedCoverModel(DEFAULT_CONVERSION_COVER_MODEL);
     setGlossaryOption('same');
-    setThinkingOption('low');
+    setThinkingOption(initialDefaults.thinkingLevel);
+    setHasManualModelOverride(false);
+    setHasManualThinkingOverride(false);
     setTemperature(0.6);
     setIsSubmitting(false);
   }, [isOpen, sourceStory, storeTranslationLang]);
@@ -164,6 +185,35 @@ export default function ConvertBookModal({
   }, [targetLangCode]);
 
   const isBilingual = targetCefrLevel === 'Pre-A1' || targetCefrLevel === 'A1';
+
+  const defaultConversionConfig = useMemo(
+    () =>
+      getDefaultConversionConfig({
+        targetLanguage: targetLanguageName,
+        sourceLanguage: sourceStory?.language,
+        translationLanguage: isBilingual ? translationLang : undefined,
+        isBilingual,
+      }),
+    [targetLanguageName, sourceStory?.language, isBilingual, translationLang],
+  );
+
+  // Sync default model & thinking level when involved languages change unless overridden
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!canOverrideDefaults || !hasManualModelOverride) {
+      setSelectedModel(defaultConversionConfig.model);
+    }
+    if (!canOverrideDefaults || !hasManualThinkingOverride) {
+      setThinkingOption(defaultConversionConfig.thinkingLevel);
+    }
+  }, [
+    isOpen,
+    canOverrideDefaults,
+    hasManualModelOverride,
+    hasManualThinkingOverride,
+    defaultConversionConfig.model,
+    defaultConversionConfig.thinkingLevel,
+  ]);
 
   // Ensure translation language differs from target language when bilingual
   useEffect(() => {
@@ -280,22 +330,50 @@ export default function ConvertBookModal({
     : Math.min(sourceChaptersCount, remainingFreeChapters);
 
   const byokEst = useMemo(() => {
+    const activeModel = canOverrideDefaults
+      ? selectedModel
+      : defaultConversionConfig.model;
+    const activeThinking = canOverrideDefaults
+      ? thinkingOption
+      : defaultConversionConfig.thinkingLevel;
     return calculateConversionEstimatedUsage(
       sourceChaptersCount || 1,
       resolvedChapterLength,
-      selectedModel,
+      activeModel,
       isBilingual,
+      activeThinking,
     );
-  }, [sourceChaptersCount, resolvedChapterLength, selectedModel, isBilingual]);
+  }, [
+    sourceChaptersCount,
+    resolvedChapterLength,
+    canOverrideDefaults,
+    selectedModel,
+    defaultConversionConfig.model,
+    defaultConversionConfig.thinkingLevel,
+    thinkingOption,
+    isBilingual,
+  ]);
 
   if (!isOpen || !sourceStory || typeof document === 'undefined') {
     return null;
   }
 
   const handleModelSelectChange = (modelId: string) => {
+    setHasManualModelOverride(true);
     setSelectedModel(modelId);
-    const support = getModelThinkingSupport(modelId);
-    setThinkingOption(support.defaultOption);
+    if (!hasManualThinkingOverride) {
+      if (modelId === defaultConversionConfig.model) {
+        setThinkingOption(defaultConversionConfig.thinkingLevel);
+      } else {
+        const support = getModelThinkingSupport(modelId);
+        setThinkingOption(support.defaultOption);
+      }
+    }
+  };
+
+  const handleThinkingOptionChange = (opt: string) => {
+    setHasManualThinkingOverride(true);
+    setThinkingOption(opt);
   };
 
   const handleSubmit = async () => {
@@ -313,10 +391,14 @@ export default function ConvertBookModal({
 
     setIsSubmitting(true);
     try {
-      const resolvedModel = hasUnlimitedAccess
+      const resolvedModel = canOverrideDefaults
         ? selectedModel
-        : DEFAULT_CONVERSION_MODEL;
+        : defaultConversionConfig.model;
       const thinkingSupport = getModelThinkingSupport(resolvedModel);
+      const resolvedThinkingLevel =
+        canOverrideDefaults && thinkingSupport.supportsThinking
+          ? thinkingOption
+          : defaultConversionConfig.thinkingLevel;
 
       const result = await onConvert(sourceStory, {
         language: targetLanguageName,
@@ -338,16 +420,13 @@ export default function ConvertBookModal({
             : canOverrideDefaults && glossaryOption !== 'same'
               ? glossaryOption
               : targetLanguageName,
-        thinkingLevel:
-          hasUnlimitedAccess && thinkingSupport.supportsThinking
-            ? thinkingOption
-            : 'low',
+        thinkingLevel: resolvedThinkingLevel,
         thinkingBudget:
-          hasUnlimitedAccess && thinkingSupport.type === 'budget'
+          canOverrideDefaults && thinkingSupport.type === 'budget'
             ? thinkingSupport.defaultBudget
             : undefined,
         temperature:
-          hasUnlimitedAccess && thinkingOption === 'disabled'
+          canOverrideDefaults && thinkingOption === 'disabled'
             ? temperature
             : undefined,
       });
@@ -584,13 +663,18 @@ export default function ConvertBookModal({
                   selectedCoverModel={selectedCoverModel}
                   onCoverModelSelectChange={setSelectedCoverModel}
                   thinkingOption={thinkingOption}
-                  onThinkingOptionChange={setThinkingOption}
+                  onThinkingOptionChange={handleThinkingOptionChange}
                   temperature={temperature}
                   onTemperatureChange={setTemperature}
                   isByokActive={isByokActive}
                   isAdmin={isAdmin}
                   currentUser={currentUser}
                   onShowDefaultModelInfo={() => setShowModelInfo(true)}
+                  lockedWritingModelLabel={
+                    !canOverrideDefaults
+                      ? `${getModelDisplayName(defaultConversionConfig.model)} (Default — Admin/BYOK to override)`
+                      : undefined
+                  }
                   lockedCoverModelLabel={
                     !canOverrideDefaults
                       ? 'Meta: Muse Image (Default — Admin/BYOK to override)'
@@ -668,8 +752,12 @@ export default function ConvertBookModal({
                     <span>
                       Model:{' '}
                       <strong>
-                        {getModelDisplayName(DEFAULT_CONVERSION_MODEL)}
+                        {getModelDisplayName(defaultConversionConfig.model)}
                       </strong>
+                      <span className="text-tj-text-muted font-normal">
+                        {' '}
+                        · {defaultConversionConfig.thinkingLevel} thinking
+                      </span>
                     </span>
                   </div>
                   <span

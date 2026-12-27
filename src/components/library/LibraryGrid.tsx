@@ -18,6 +18,7 @@ interface LibraryGridProps {
     e: React.MouseEvent | React.KeyboardEvent | null,
   ) => void;
   onFlagStory?: (story: Story) => void;
+  onEditMetadata?: (story: Story) => void;
   onConvertStory?: (story: Story) => void;
   setActiveTab: (
     tab: 'browse' | 'bookshelf' | 'create' | 'practice' | 'admin' | 'about',
@@ -52,6 +53,7 @@ export default function LibraryGrid({
   onSelectStory,
   onDeleteStory,
   onFlagStory,
+  onEditMetadata,
   onConvertStory,
   setActiveTab,
   searchQuery,
@@ -319,6 +321,7 @@ export default function LibraryGrid({
                         onSelect={() => onSelectStory(story)}
                         onDelete={onDeleteStory}
                         onFlagStory={onFlagStory}
+                        onEditMetadata={onEditMetadata}
                         isSaved={bookshelf.includes(story.id)}
                         onToggleSaved={onToggleSaved}
                         isCachedOffline={cachedStoryIds.includes(story.id)}
@@ -355,6 +358,7 @@ export default function LibraryGrid({
                         onSelect={() => onSelectStory(story)}
                         onDelete={onDeleteStory}
                         onFlagStory={onFlagStory}
+                        onEditMetadata={onEditMetadata}
                         onConvertStory={onConvertStory}
                         isSaved={bookshelf.includes(story.id)}
                         onToggleSaved={onToggleSaved}
