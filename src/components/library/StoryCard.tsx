@@ -385,11 +385,15 @@ export default function StoryCard({
                   </button>
                 )}
                 {onConvertStory &&
-                  story.isPublic !== false &&
-                  story.copyrightFlag !== true &&
                   !story.embedUrl &&
                   story.sourceType !== 'gemini_storybook' &&
-                  chaptersCount > 0 && (
+                  chaptersCount > 0 &&
+                  ((story.isPublic !== false && story.copyrightFlag !== true) ||
+                    Boolean(
+                      currentUser &&
+                        (story.creatorId === currentUser.uid ||
+                          currentUser.isAdmin === true),
+                    )) && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -398,10 +402,19 @@ export default function StoryCard({
                         onConvertStory(story);
                       }}
                       className="px-3.5 py-1.5 text-xs font-semibold text-tj-text-main bg-tj-bg-recessed hover:bg-tj-primary-light rounded-xl border border-tj-border-main transition-colors cursor-pointer flex items-center gap-1.5"
-                      title="Convert this book to another language or reading level"
+                      title={
+                        story.isPublic !== false && story.copyrightFlag !== true
+                          ? 'Convert or import another version of this book'
+                          : 'Import another version linked to this book'
+                      }
                     >
                       <Languages className="w-3.5 h-3.5 text-tj-primary" />
-                      <span>Convert</span>
+                      <span>
+                        {story.isPublic !== false &&
+                        story.copyrightFlag !== true
+                          ? 'Convert'
+                          : 'Import Version'}
+                      </span>
                     </button>
                   )}
                 <button

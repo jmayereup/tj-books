@@ -29,7 +29,10 @@ import {
   type Story,
   type VocabularyTerm,
 } from '../types';
-import { getSiblingEditions } from '../utils/editionUtils';
+import {
+  getSiblingEditions,
+  isComparableStory,
+} from '../utils/editionUtils';
 import { cleanMarkdownTitle } from '../utils/markdown';
 import { canEditStoryMetadata } from '../utils/permissionUtils';
 
@@ -261,12 +264,18 @@ export default function ReaderPage({
     );
   }
 
+  const isPublicConvertible =
+    selectedStory.isPublic !== false && selectedStory.copyrightFlag !== true;
+  const isOwnerOrAdmin = Boolean(
+    currentUser &&
+      (selectedStory.creatorId === currentUser.uid ||
+        currentUser.isAdmin === true),
+  );
   const canConvertStory = Boolean(
     onOpenConvertModal &&
-      selectedStory.isPublic !== false &&
-      selectedStory.copyrightFlag !== true &&
-      !selectedStory.embedUrl &&
-      (selectedStory.chapters?.length ?? 0) > 0,
+      isComparableStory(selectedStory) &&
+      (selectedStory.chapters?.length ?? 0) > 0 &&
+      (isPublicConvertible || isOwnerOrAdmin),
   );
 
   const isSideBySideActive = Boolean(
@@ -519,11 +528,14 @@ export default function ReaderPage({
                     </div>
                     <div className="text-left select-none">
                       <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                        Convert Language or Level
+                        {isPublicConvertible
+                          ? 'Convert or Import Version'
+                          : 'Import Linked Version'}
                       </p>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-normal font-medium">
-                        Translate or adapt this book to your language &amp; CEFR
-                        level.
+                        {isPublicConvertible
+                          ? 'Translate, adapt, or import another version for side-by-side reading.'
+                          : 'Paste or upload another version of this book for side-by-side reading.'}
                       </p>
                     </div>
                   </div>
@@ -533,7 +545,9 @@ export default function ReaderPage({
                     onClick={() => onOpenConvertModal?.(selectedStory)}
                     className="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-tj-primary hover:bg-tj-primary-hover dark:bg-tj-primary dark:hover:bg-tj-primary-hover text-tj-bg-main dark:text-tj-bg-main py-2 px-4 rounded-xl text-xs font-semibold select-none transition-all cursor-pointer active:scale-98 shrink-0"
                   >
-                    <span>Convert</span>
+                    <span>
+                      {isPublicConvertible ? 'Convert' : 'Import Version'}
+                    </span>
                   </button>
                 </div>
               </aside>

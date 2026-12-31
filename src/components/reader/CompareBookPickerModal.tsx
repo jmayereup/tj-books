@@ -129,12 +129,19 @@ export default function CompareBookPickerModal({
     return Array.from(langs).sort((a, b) => a.localeCompare(b));
   }, [allStories]);
 
+  const isPrimaryPublicConvertible =
+    currentPrimaryStory.isPublic !== false &&
+    currentPrimaryStory.copyrightFlag !== true;
+  const isPrimaryOwnerOrAdmin = Boolean(
+    currentUser &&
+      (currentPrimaryStory.creatorId === currentUser.uid ||
+        currentUser.isAdmin === true),
+  );
   const canConvertPrimary = Boolean(
     onOpenConvertModal &&
-      currentPrimaryStory.isPublic !== false &&
-      currentPrimaryStory.copyrightFlag !== true &&
-      !currentPrimaryStory.embedUrl &&
-      (currentPrimaryStory.chapters?.length ?? 0) > 0,
+      isComparableStory(currentPrimaryStory) &&
+      (currentPrimaryStory.chapters?.length ?? 0) > 0 &&
+      (isPrimaryPublicConvertible || isPrimaryOwnerOrAdmin),
   );
 
   if (!isOpen || typeof document === 'undefined') return null;
@@ -258,7 +265,11 @@ export default function CompareBookPickerModal({
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-tj-success hover:underline cursor-pointer"
                   >
                     <Languages className="w-3.5 h-3.5" />
-                    <span>Convert to another version…</span>
+                    <span>
+                      {isPrimaryPublicConvertible
+                        ? 'Convert or import a version…'
+                        : 'Import a linked version…'}
+                    </span>
                   </button>
                 )}
               </div>
@@ -280,7 +291,11 @@ export default function CompareBookPickerModal({
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-semibold cursor-pointer shrink-0"
                     >
                       <Languages className="w-3.5 h-3.5" />
-                      <span>Convert Book</span>
+                      <span>
+                        {isPrimaryPublicConvertible
+                          ? 'Convert / Import'
+                          : 'Import Version'}
+                      </span>
                     </button>
                   )}
                 </div>

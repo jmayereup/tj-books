@@ -1,7 +1,8 @@
-import { AlertCircle, Check, Loader2, Pencil, X } from 'lucide-react';
+import { AlertCircle, Check, Link2, Loader2, Lock, Pencil, X } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { StoryMetadataUpdate } from '../../services/db';
+import type { IUser } from '../../services/types';
 import {
   CEFR_LEVELS,
   GENRES,
@@ -9,12 +10,19 @@ import {
   SUPPORTED_LANGUAGES,
   WRITING_TYPE_GENRES,
 } from '../../types';
+import { formatEditionBadge, isComparableStory } from '../../utils/editionUtils';
+import LinkExistingBookModal from '../creator/LinkExistingBookModal';
+import StoryBookCover from './StoryBookCover';
 
 interface EditStoryMetadataModalProps {
   isOpen: boolean;
   onClose: () => void;
   story: Story | null;
   onSave: (story: Story, updates: StoryMetadataUpdate) => Promise<void>;
+  allStories?: Story[];
+  currentUser?: IUser | null;
+  privateStoriesLoading?: boolean;
+  onRefreshPrivateStories?: () => void;
 }
 
 const GENRE_GROUPS = [
@@ -29,6 +37,10 @@ export default function EditStoryMetadataModal({
   onClose,
   story,
   onSave,
+  allStories = [],
+  currentUser = null,
+  privateStoriesLoading = false,
+  onRefreshPrivateStories,
 }: EditStoryMetadataModalProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -36,6 +48,8 @@ export default function EditStoryMetadataModal({
   const [genre, setGenre] = useState('adventure');
   const [language, setLanguage] = useState('English');
   const [translationLanguage, setTranslationLanguage] = useState('');
+  const [editionGroupId, setEditionGroupId] = useState('');
+  const [showLinkModal, setShowLinkModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -47,6 +61,8 @@ export default function EditStoryMetadataModal({
       setGenre(story.genre || 'adventure');
       setLanguage(story.language || 'English');
       setTranslationLanguage(story.translationLanguage || '');
+      setEditionGroupId(story.editionGroupId || '');
+      setShowLinkModal(false);
       setError('');
       setIsSaving(false);
     }
@@ -55,13 +71,46 @@ export default function EditStoryMetadataModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSaving) {
+      if (e.key === 'Escape' && !isSaving && !showLinkModal) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSaving, onClose]);
+  }, [isOpen, isSaving, showLinkModal, onClose]);
+
+  const canManageSideBySideLink = Boolean(
+    story &&
+      !story.sourceStoryId &&
+      !story.editionKey &&
+      isComparableStory(story),
+  );
+
+  const dependentEditions = useMemo(() => {
+    if (!story) return [];
+    return allStories.filter(
+      (s) =>
+        s.id !== story.id &&
+        (s.editionGroupId === story.id || s.sourceStoryId === story.id),
+    );
+  }, [allStories, story]);
+
+  const hasDependentEditions = dependentEditions.length > 0;
+
+  const linkedRepresentative = useMemo(() => {
+    if (!story || !editionGroupId) return null;
+    const byId = allStories.find(
+      (s) => s.id === editionGroupId && s.id !== story.id,
+    );
+    if (byId) return byId;
+    return (
+      allStories.find(
+        (s) =>
+          s.id !== story.id &&
+          (s.editionGroupId === editionGroupId || s.id === editionGroupId),
+      ) || null
+    );
+  }, [allStories, editionGroupId, story]);
 
   if (!isOpen || !story) return null;
 
@@ -79,7 +128,10 @@ export default function EditStoryMetadataModal({
     genre !== (story.genre || '') ||
     language !== (story.language || '') ||
     (showTranslationLanguage &&
-      translationLanguage !== (story.translationLanguage || ''));
+      translationLanguage !== (story.translationLanguage || '')) ||
+    (canManageSideBySideLink &&
+      !hasDependentEditions &&
+      editionGroupId !== (story.editionGroupId || ''));
 
   const isLegacyGenre = Boolean(
     story.genre && !GENRES.some((g) => g.id === story.genre),
@@ -127,6 +179,13 @@ export default function EditStoryMetadataModal({
       translationLanguage !== (story.translationLanguage || '')
     ) {
       updates.translationLanguage = translationLanguage;
+    }
+    if (
+      canManageSideBySideLink &&
+      !hasDependentEditions &&
+      editionGroupId !== (story.editionGroupId || '')
+    ) {
+      updates.editionGroupId = editionGroupId;
     }
 
     setIsSaving(true);
@@ -361,6 +420,125 @@ export default function EditStoryMetadataModal({
             />
           </div>
 
+          {/* Side-by-Side Link */}
+          {canManageSideBySideLink && (
+            <div className="space-y-2">
+              <span className="block text-xs font-bold uppercase tracking-wider text-tj-text-muted">
+                Side-by-Side Link
+              </span>
+
+              {hasDependentEditions ? (
+                <div className="p-3 rounded-xl border border-tj-border-main bg-tj-bg-recessed/70 space-y-2">
+                  <p className="text-[11px] text-tj-text-muted leading-snug">
+                    {dependentEditions.length} other book
+                    {dependentEditions.length === 1 ? '' : 's'} link to this
+                    book for side-by-side reading:
+                  </p>
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                    {dependentEditions.map((ed) => (
+                      <div
+                        key={ed.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-tj-bg-card border border-tj-border-main text-xs"
+                      >
+                        <span className="font-serif font-semibold text-tj-text-main truncate">
+                          {ed.title}
+                        </span>
+                        <span className="font-mono text-[10px] text-tj-text-muted shrink-0">
+                          {formatEditionBadge(ed)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : linkedRepresentative ? (
+                <div className="p-3 rounded-xl border border-tj-primary/30 bg-tj-primary-light/25 flex items-center gap-3">
+                  <div className="w-9 h-12 rounded overflow-hidden shrink-0 border border-tj-border-main bg-tj-bg-recessed">
+                    <StoryBookCover story={linkedRepresentative} size="compact" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-xs font-serif font-bold text-tj-text-main truncate max-w-full">
+                        {linkedRepresentative.title}
+                      </p>
+                      {linkedRepresentative.isPublic === false && (
+                        <span className="inline-flex items-center gap-0.5 text-[9px] font-mono font-bold uppercase px-1 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                          <Lock className="w-2.5 h-2.5" />
+                          Private
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] font-mono text-tj-text-muted">
+                      {formatEditionBadge(linkedRepresentative)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => {
+                        if (currentUser) onRefreshPrivateStories?.();
+                        setShowLinkModal(true);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-tj-border-main bg-tj-bg-card hover:bg-tj-bg-recessed text-[11px] font-semibold text-tj-text-main cursor-pointer disabled:opacity-50"
+                    >
+                      Change
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => {
+                        setEditionGroupId('');
+                        if (error) setError('');
+                      }}
+                      className="p-1.5 rounded-lg border border-tj-border-main bg-tj-bg-card hover:bg-rose-500/10 hover:text-rose-600 text-tj-text-muted cursor-pointer disabled:opacity-50"
+                      title="Unlink book"
+                      aria-label="Unlink book"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl border border-tj-border-main bg-tj-bg-recessed/70 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0 text-xs text-tj-text-muted">
+                    <Link2 className="w-4 h-4 text-tj-primary shrink-0" />
+                    <span className="truncate">
+                      {editionGroupId
+                        ? `Linked group: ${editionGroupId}`
+                        : 'Not linked to another book'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {editionGroupId && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => {
+                          setEditionGroupId('');
+                          if (error) setError('');
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg border border-tj-border-main bg-tj-bg-card hover:bg-rose-500/10 hover:text-rose-600 text-[11px] font-semibold text-tj-text-muted cursor-pointer disabled:opacity-50"
+                      >
+                        Unlink
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => {
+                        if (currentUser) onRefreshPrivateStories?.();
+                        setShowLinkModal(true);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-tj-border-main bg-tj-bg-card hover:bg-tj-primary/10 hover:border-tj-primary/40 text-[11px] font-semibold text-tj-text-main cursor-pointer disabled:opacity-50"
+                    >
+                      Choose Book…
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <p className="text-[11px] text-tj-text-muted leading-relaxed">
             Updating metadata changes how this book is categorized and tagged in
             the library without modifying chapter text.
@@ -403,6 +581,21 @@ export default function EditStoryMetadataModal({
           </div>
         </form>
       </div>
+
+      <LinkExistingBookModal
+        isOpen={showLinkModal}
+        onClose={() => setShowLinkModal(false)}
+        allStories={allStories}
+        currentUser={currentUser}
+        selectedStoryId={linkedRepresentative?.id ?? null}
+        excludeStoryId={story.id}
+        privateStoriesLoading={privateStoriesLoading}
+        onRefreshPrivateStories={onRefreshPrivateStories}
+        onSelectBook={(picked) => {
+          setEditionGroupId(picked.editionGroupId || picked.id);
+          if (error) setError('');
+        }}
+      />
     </div>
   );
 }

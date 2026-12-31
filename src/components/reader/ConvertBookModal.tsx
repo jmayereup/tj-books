@@ -2,7 +2,9 @@ import {
   AlertCircle,
   BookOpenText,
   Columns2,
+  FileText,
   Globe,
+  KeyRound,
   Languages,
   Lock,
   Sparkles,
@@ -14,12 +16,15 @@ import { createPortal } from 'react-dom';
 import {
   DEFAULT_CONVERSION_COVER_MODEL,
   DEFAULT_CONVERSION_MODEL,
+  DEFAULT_COVER_IMAGE_MODEL,
   FREE_DAILY_CONVERSION_CHAPTER_LIMIT,
   getDefaultConversionConfig,
+  isMuseModel,
 } from '../../constants/models';
 import type {
   ConvertBookConfig,
   ConvertStoryResult,
+  ImportTextConfig,
 } from '../../hooks/useStoryGeneration';
 import type { IUser } from '../../services/types';
 import { useUIStore } from '../../store/uiStore';
@@ -48,6 +53,7 @@ import {
   getRecommendedWordCount,
 } from '../../utils/storyEstimation';
 import CefrLevelSelector from '../creator/CefrLevelSelector';
+import ImportTextForm from '../creator/ImportTextForm';
 import LanguageSelector from '../creator/LanguageSelector';
 import ModelSelectionModal from '../creator/ModelSelectionModal';
 import ModelSettingsCard from '../creator/ModelSettingsCard';
@@ -64,6 +70,8 @@ interface ConvertBookModalProps {
     sourceStory: Story,
     config: ConvertBookConfig,
   ) => Promise<ConvertStoryResult>;
+  onImportText?: (config: ImportTextConfig) => Promise<void> | void;
+  isImporting?: boolean;
   onOpenExistingStory: (story: Story) => void;
   onOpenSideBySide?: (sourceStory: Story, existingEdition: Story) => void;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
@@ -79,12 +87,17 @@ export default function ConvertBookModal({
   isPaid,
   generationLimitData,
   onConvert,
+  onImportText,
+  isImporting = false,
   onOpenExistingStory,
   onOpenSideBySide,
   onOpenAuth,
   onOpenSettings,
 }: ConvertBookModalProps) {
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
+  const defaultStoryModel = useUIStore((state) => state.defaultStoryModel);
+  const defaultCoverModel = useUIStore((state) => state.defaultCoverModel);
+  const isAgeVerified = useUIStore((state) => state.isAgeVerified);
   const storeTranslationLang = useUIStore(
     (state) => state.translationTargetLanguage,
   );
@@ -94,6 +107,11 @@ export default function ConvertBookModal({
 
   const isAdmin = currentUser?.isAdmin === true;
   const isByokActive = Boolean(currentUser && customOpenRouterKey?.trim());
+  const isPublicConvertible = Boolean(
+    sourceStory &&
+      sourceStory.isPublic !== false &&
+      sourceStory.copyrightFlag !== true,
+  );
   const hasUnlimitedAccess = canCreateNewBooks(
     isAdmin,
     isPaid,
@@ -104,6 +122,7 @@ export default function ConvertBookModal({
     customOpenRouterKey,
   );
 
+  const [activeMode, setActiveMode] = useState<'convert' | 'import'>('convert');
   const [targetLangCode, setTargetLangCode] = useState<string>('en');
   const [isLangCollapsed, setIsLangCollapsed] = useState<boolean>(true);
   const [targetCefrLevel, setTargetCefrLevel] = useState<string>('B1');
@@ -124,6 +143,16 @@ export default function ConvertBookModal({
   const [hasManualThinkingOverride, setHasManualThinkingOverride] =
     useState<boolean>(false);
   const [temperature, setTemperature] = useState<number>(0.6);
+  const [importSourceLang, setImportSourceLang] = useState<string>('en');
+  const [importGenre, setImportGenre] = useState<string>('adventure');
+  const [importModel, setImportModel] = useState<string>(
+    '~z-ai/glm-flash-latest',
+  );
+  const [importCoverModel, setImportCoverModel] = useState<string>('generic');
+  const [importThinkingOption, setImportThinkingOption] = useState<string>(
+    () => getModelThinkingSupport('~z-ai/glm-flash-latest').defaultOption,
+  );
+  const [importTemperature, setImportTemperature] = useState<number>(0.8);
   const [showModelInfo, setShowModelInfo] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -156,6 +185,27 @@ export default function ConvertBookModal({
         : undefined,
       isBilingual: initialIsBilingual,
     });
+    const publicConvertible =
+      sourceStory.isPublic !== false && sourceStory.copyrightFlag !== true;
+    const initialImportModel =
+      isByokActive || isAdmin
+        ? defaultStoryModel &&
+          (!isMuseModel(defaultStoryModel) || isAgeVerified)
+          ? defaultStoryModel
+          : '~deepseek/deepseek-flash-latest'
+        : '~z-ai/glm-flash-latest';
+    const initialImportCoverModel =
+      isByokActive || isAdmin
+        ? defaultCoverModel &&
+          (!isMuseModel(defaultCoverModel) || isAgeVerified)
+          ? defaultCoverModel
+          : DEFAULT_COVER_IMAGE_MODEL &&
+              (!isMuseModel(DEFAULT_COVER_IMAGE_MODEL) || isAgeVerified)
+            ? DEFAULT_COVER_IMAGE_MODEL
+            : 'google/gemini-3.1-flash-lite-image'
+        : 'generic';
+
+    setActiveMode(publicConvertible ? 'convert' : 'import');
     setTargetLangCode(fallbackCode);
     setIsLangCollapsed(true);
     setTargetCefrLevel(initialLevel);
@@ -168,8 +218,40 @@ export default function ConvertBookModal({
     setHasManualModelOverride(false);
     setHasManualThinkingOverride(false);
     setTemperature(0.6);
+    setImportSourceLang(fallbackCode);
+    setImportGenre(sourceStory.genre || 'adventure');
+    setImportModel(initialImportModel);
+    setImportCoverModel(initialImportCoverModel);
+    setImportThinkingOption(
+      getModelThinkingSupport(initialImportModel).defaultOption,
+    );
+    setImportTemperature(
+      sourceStory.genre === 'nonfiction' || sourceStory.genre === 'historical'
+        ? 0.5
+        : 0.8,
+    );
     setIsSubmitting(false);
-  }, [isOpen, sourceStory, storeTranslationLang]);
+  }, [
+    isOpen,
+    sourceStory,
+    storeTranslationLang,
+    isByokActive,
+    isAdmin,
+    defaultStoryModel,
+    defaultCoverModel,
+    isAgeVerified,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting && !showModelInfo) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting, showModelInfo, onClose]);
 
   const sortedLanguages = useMemo(() => {
     return [...SUPPORTED_LANGUAGES].sort((a, b) =>
@@ -458,15 +540,26 @@ export default function ConvertBookModal({
           <div className="flex items-start justify-between gap-3 p-5 border-b border-tj-border-main">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-tj-primary/10 text-tj-primary shrink-0">
-                <Languages className="w-5 h-5" />
+                {activeMode === 'import' ? (
+                  <FileText className="w-5 h-5" />
+                ) : (
+                  <Languages className="w-5 h-5" />
+                )}
               </div>
               <div>
                 <h2 className="text-base sm:text-lg font-bold tracking-tight">
-                  Convert Book to Another Language or Level
+                  {!isPublicConvertible
+                    ? 'Import Linked Version'
+                    : onImportText
+                      ? 'Convert or Import Version'
+                      : 'Convert Book to Another Language or Level'}
                 </h2>
                 <p className="text-xs text-tj-text-muted mt-0.5">
-                  Creates a new public edition in the library with adapted
-                  vocabulary and grammar.
+                  {!isPublicConvertible
+                    ? 'Paste or upload another version of this book for side-by-side reading.'
+                    : onImportText
+                      ? 'Create an AI adaptation or import your own text linked for side-by-side reading.'
+                      : 'Creates a new public edition in the library with adapted vocabulary and grammar.'}
                 </p>
               </div>
             </div>
@@ -503,6 +596,153 @@ export default function ConvertBookModal({
               </div>
             </div>
 
+            {/* Mode Toggle (AI Convert vs Import Version) */}
+            {isPublicConvertible && onImportText && (
+              <div className="flex p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/60 dark:border-slate-700/60 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('convert')}
+                  className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeMode === 'convert'
+                      ? 'bg-white dark:bg-slate-700 text-tj-primary dark:text-tj-primary-hover shadow-xs border border-slate-200/50 dark:border-slate-600/50'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Languages className="w-4 h-4 shrink-0" />
+                  <span>AI Convert</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMode('import')}
+                  className={`flex-1 py-2 px-3 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeMode === 'import'
+                      ? 'bg-white dark:bg-slate-700 text-tj-primary dark:text-tj-primary-hover shadow-xs border border-slate-200/50 dark:border-slate-600/50'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <FileText className="w-4 h-4 shrink-0" />
+                  <span>Import Version</span>
+                </button>
+              </div>
+            )}
+
+            {activeMode === 'import' && onImportText ? (
+              <div className="space-y-4">
+                {!currentUser ? (
+                  <div className="p-4 rounded-xl bg-tj-primary-light/60 dark:bg-slate-800/60 border border-tj-primary-border/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 text-xs">
+                      <Lock className="w-4 h-4 text-tj-primary shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold">Sign in to import a version</p>
+                        <p className="text-tj-text-muted mt-0.5">
+                          Sign in to paste or upload your own text linked to
+                          this book.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuth?.('signup')}
+                        className="px-3.5 py-1.5 rounded-xl bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-bold cursor-pointer"
+                      >
+                        Sign Up Free
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuth?.('signin')}
+                        className="px-3.5 py-1.5 rounded-xl border border-tj-border-main text-xs font-bold cursor-pointer"
+                      >
+                        Sign In
+                      </button>
+                    </div>
+                  </div>
+                ) : !hasUnlimitedAccess ? (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold text-amber-900 dark:text-amber-200">
+                          Importing Texts Requires an OpenRouter API Key
+                        </p>
+                        <p className="text-amber-800/90 dark:text-amber-200/80 mt-0.5 leading-relaxed">
+                          Add your own OpenRouter API key in Settings to import
+                          texts linked to this book
+                          {isPublicConvertible
+                            ? ', or switch to AI Convert for free daily conversions.'
+                            : '.'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pl-6">
+                      {onOpenSettings && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenSettings();
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main font-bold text-[11px] cursor-pointer"
+                        >
+                          Open Settings
+                        </button>
+                      )}
+                      {isPublicConvertible && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveMode('convert')}
+                          className="px-3 py-1.5 rounded-lg border border-tj-border-main bg-tj-bg-card hover:bg-tj-bg-recessed text-tj-text-main font-semibold text-[11px] cursor-pointer"
+                        >
+                          Switch to AI Convert
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+
+                <ImportTextForm
+                  lockedLinkedStory={sourceStory}
+                  sourceLanguage={importSourceLang}
+                  onSourceLanguageChange={setImportSourceLang}
+                  sortedLanguages={sortedLanguages}
+                  genre={importGenre}
+                  onGenreChange={setImportGenre}
+                  selectedModel={importModel}
+                  onModelSelectChange={(modelId) => {
+                    setImportModel(modelId);
+                    setImportThinkingOption(
+                      getModelThinkingSupport(modelId).defaultOption,
+                    );
+                  }}
+                  selectedCoverModel={importCoverModel}
+                  onCoverModelSelectChange={setImportCoverModel}
+                  thinkingOption={importThinkingOption}
+                  onThinkingOptionChange={setImportThinkingOption}
+                  temperature={importTemperature}
+                  onTemperatureChange={setImportTemperature}
+                  translationTargetLanguage={storeTranslationLang}
+                  onTranslationTargetLanguageChange={setStoreTranslationLang}
+                  isByokActive={isByokActive}
+                  isAdmin={isAdmin}
+                  currentUser={currentUser}
+                  hasCreationAccess={hasUnlimitedAccess}
+                  isLoading={isSubmitting || isImporting}
+                  onShowDefaultModelInfo={() => setShowModelInfo(true)}
+                  onLogin={onOpenAuth}
+                  onSubmit={async (cfg) => {
+                    if (!onImportText || isSubmitting) return;
+                    setIsSubmitting(true);
+                    try {
+                      await onImportText(cfg);
+                      onClose();
+                    } finally {
+                      setIsSubmitting(false);
+                    }
+                  }}
+                />
+              </div>
+            ) : (
+              <>
             {/* Public Library Notice */}
             <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2.5">
               <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -837,9 +1077,12 @@ export default function ConvertBookModal({
                 </span>
               </div>
             )}
+              </>
+            )}
           </div>
 
-          {/* Footer */}
+          {/* Footer (AI Convert mode only; ImportTextForm renders its own submit button) */}
+          {activeMode === 'convert' && (
           <div className="flex items-center justify-end gap-2.5 p-4 border-t border-tj-border-main bg-tj-bg-recessed/40">
             <button
               type="button"
@@ -905,13 +1148,14 @@ export default function ConvertBookModal({
               </button>
             )}
           </div>
+          )}
         </motion.div>
 
         <ModelSelectionModal
           isOpen={showModelInfo}
           onClose={() => setShowModelInfo(false)}
-          selectedModel={selectedModel}
-          language={targetLangCode}
+          selectedModel={activeMode === 'import' ? importModel : selectedModel}
+          language={activeMode === 'import' ? importSourceLang : targetLangCode}
         />
       </div>
     </AnimatePresence>,

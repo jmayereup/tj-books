@@ -367,6 +367,8 @@ export class PocketBaseService implements IDatabaseService {
     if (updates.language !== undefined) payload.language = updates.language;
     if (updates.translationLanguage !== undefined)
       payload.translationLanguage = updates.translationLanguage;
+    if (updates.editionGroupId !== undefined)
+      payload.editionGroupId = updates.editionGroupId;
     if (updates.editionKey !== undefined)
       payload.editionKey = updates.editionKey;
 

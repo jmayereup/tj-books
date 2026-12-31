@@ -19,7 +19,7 @@ import {
 } from '../constants/models';
 import { useAuthStore } from '../store/authStore';
 import { useUIStore } from '../store/uiStore';
-import { SUPPORTED_LANGUAGES } from '../types';
+import { type Story, SUPPORTED_LANGUAGES } from '../types';
 import { buildApiHeaders, getModelThinkingSupport } from '../utils/modelUtils';
 import {
   canCreateNewBooks,
@@ -81,6 +81,9 @@ interface StoryConfigFormProps {
   onLogin?: (mode?: 'signin' | 'signup') => void;
   onOpenSettings?: () => void;
   onBrowseLibrary?: () => void;
+  stories?: Story[];
+  privateStoriesLoading?: boolean;
+  onRefreshPrivateStories?: () => void;
 }
 
 export default function StoryConfigForm({
@@ -95,6 +98,9 @@ export default function StoryConfigForm({
   onLogin,
   onOpenSettings,
   onBrowseLibrary,
+  stories,
+  privateStoriesLoading,
+  onRefreshPrivateStories,
 }: StoryConfigFormProps) {
   const customOpenRouterKey = useUIStore((state) => state.customOpenRouterKey);
   const defaultStoryModel = useUIStore((state) => state.defaultStoryModel);
@@ -835,6 +841,9 @@ export default function StoryConfigForm({
                 isLoading={isLoading}
                 onShowDefaultModelInfo={() => setShowDefaultModelInfo(true)}
                 onLogin={onLogin}
+                stories={stories ?? []}
+                privateStoriesLoading={privateStoriesLoading}
+                onRefreshPrivateStories={onRefreshPrivateStories}
                 onSubmit={(cfg) => onImportText?.(cfg)}
               />
             ) : (

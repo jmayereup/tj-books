@@ -4,10 +4,12 @@ import {
   ChevronUp,
   FileText,
   Languages,
+  Link2,
   Lock,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,10 +21,12 @@ import type { ImportTextConfig } from '../../hooks/useStoryGeneration';
 import type { IUser } from '../../services/types';
 import {
   CEFR_LEVELS,
+  type Story,
   SUPPORTED_LANGUAGES,
   WRITING_TYPE_GENRES,
 } from '../../types';
 import { extractClipboardText } from '../../utils/clipboardText';
+import { formatEditionBadge } from '../../utils/editionUtils';
 import { PARAGRAPH_SPLIT_REGEX, stripMarkdown } from '../../utils/markdown';
 import { getModelThinkingSupport } from '../../utils/modelUtils';
 import { getRecommendedWordCount } from '../../utils/storyEstimation';
@@ -33,8 +37,10 @@ import {
   type SplitStrategy,
   splitTextIntoChapters,
 } from '../../utils/textChapterSplitter';
+import StoryBookCover from '../library/StoryBookCover';
 import CefrLevelSelector from './CefrLevelSelector';
 import LanguageSelector from './LanguageSelector';
+import LinkExistingBookModal from './LinkExistingBookModal';
 import ModelSettingsCard from './ModelSettingsCard';
 import { getCefrBadgeStyle } from './storyConfigConstants';
 
@@ -63,6 +69,10 @@ interface ImportTextFormProps {
   isLoading: boolean;
   onShowDefaultModelInfo: () => void;
   onLogin?: (mode?: 'signin' | 'signup') => void;
+  stories?: Story[];
+  lockedLinkedStory?: Story | null;
+  privateStoriesLoading?: boolean;
+  onRefreshPrivateStories?: () => void;
   onSubmit: (config: ImportTextConfig) => void;
 }
 
@@ -89,6 +99,10 @@ export default function ImportTextForm({
   isLoading,
   onShowDefaultModelInfo,
   onLogin,
+  stories = [],
+  lockedLinkedStory = null,
+  privateStoriesLoading,
+  onRefreshPrivateStories,
   onSubmit,
 }: ImportTextFormProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -121,7 +135,12 @@ export default function ImportTextForm({
   const [glossaryOption, setGlossaryOption] = useState<string>('same');
   // Default to PRIVATE (true) per user preference
   const [isPrivate, setIsPrivate] = useState(true);
+  const [linkedStory, setLinkedStory] = useState<Story | null>(null);
+  const [showLinkBookModal, setShowLinkBookModal] = useState(false);
+  const [openSideBySideOnComplete, setOpenSideBySideOnComplete] =
+    useState(true);
   const [formError, setFormError] = useState('');
+  const effectiveLinkedStory = lockedLinkedStory ?? linkedStory;
 
   // Keep targetLangCode different from sourceLanguage when alsoTranslate toggles on
   useEffect(() => {
@@ -180,6 +199,12 @@ export default function ImportTextForm({
   const isOverCharLimit = charCount > MAX_IMPORT_CHARS;
   const isOverWordLimit = splitResult.totalWords > MAX_IMPORT_WORDS;
   const isOverChapterLimit = splitResult.chapters.length > MAX_IMPORT_CHAPTERS;
+  const linkedChaptersCount = effectiveLinkedStory
+    ? (effectiveLinkedStory.chaptersCount ??
+      effectiveLinkedStory.chapters?.length ??
+      effectiveLinkedStory.totalChapters ??
+      0)
+    : 0;
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -351,6 +376,13 @@ export default function ImportTextForm({
         ? translationTargetLanguage || 'English'
         : undefined,
       isPublic: !isPrivate,
+      linkedStoryId: effectiveLinkedStory?.id,
+      linkedEditionGroupId: effectiveLinkedStory
+        ? effectiveLinkedStory.editionGroupId || effectiveLinkedStory.id
+        : undefined,
+      openSideBySideOnComplete: Boolean(
+        effectiveLinkedStory && openSideBySideOnComplete,
+      ),
     });
   };
 
@@ -514,10 +546,150 @@ export default function ImportTextForm({
           value={bookTitle}
           onChange={(e) => setBookTitle(e.target.value)}
           placeholder={
-            splitResult.detectedBookTitle || 'e.g., The Old Man and the Sea'
+            splitResult.detectedBookTitle ||
+            effectiveLinkedStory?.title ||
+            'e.g., The Old Man and the Sea'
           }
           className="w-full px-3.5 py-2.5 rounded-xl border border-tj-border-main bg-tj-bg-card text-tj-text-main text-sm focus:border-tj-primary focus:outline-none focus:ring-1 focus:ring-tj-primary"
         />
+      </div>
+
+      {/* Link to Existing Book (Optional) */}
+      <div className="space-y-2">
+        <span className="text-sm font-medium text-tj-text-main block">
+          {lockedLinkedStory
+            ? 'Linked Book for Side-by-Side Reading'
+            : (
+              <>
+                Link to Existing Book{' '}
+                <span className="text-xs font-normal text-tj-text-muted">
+                  (Optional)
+                </span>
+              </>
+            )}
+        </span>
+        {lockedLinkedStory ? (
+          <div className="p-3.5 rounded-2xl border border-tj-primary/30 bg-tj-primary-light/30 dark:bg-tj-primary-light/10 space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <div className="p-1.5 rounded-lg bg-tj-bg-card border border-tj-border-main text-tj-primary shrink-0 mt-0.5">
+                <Link2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-tj-text-main leading-relaxed">
+                  This import will be linked to{' '}
+                  <strong className="font-serif">
+                    “{lockedLinkedStory.title}”
+                  </strong>{' '}
+                  for side-by-side reading.
+                </p>
+                <p className="text-[11px] font-mono text-tj-text-muted mt-0.5">
+                  {formatEditionBadge(lockedLinkedStory)} ·{' '}
+                  {linkedChaptersCount}/{lockedLinkedStory.totalChapters} ch
+                </p>
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-tj-text-main cursor-pointer select-none pt-1 border-t border-tj-border-main/50">
+              <input
+                type="checkbox"
+                checked={openSideBySideOnComplete}
+                onChange={(e) => setOpenSideBySideOnComplete(e.target.checked)}
+                className="rounded border-tj-border-main accent-tj-primary cursor-pointer"
+              />
+              <span>Open side-by-side when import is ready</span>
+            </label>
+          </div>
+        ) : !linkedStory ? (
+          <div className="p-3.5 rounded-2xl border border-tj-border-main bg-tj-bg-recessed/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-tj-bg-card border border-tj-border-main text-tj-primary shrink-0">
+                <Link2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-tj-text-main">
+                  Link for Side-by-Side Reading
+                </p>
+                <p className="text-[11px] text-tj-text-muted mt-0.5 leading-snug">
+                  Link this import to an existing book so you can read them side
+                  by side with synced chapters.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (currentUser) {
+                  onRefreshPrivateStories?.();
+                }
+                setShowLinkBookModal(true);
+              }}
+              className="px-3.5 py-2 rounded-xl border border-tj-border-main bg-tj-bg-card hover:bg-tj-primary/10 hover:border-tj-primary/40 text-xs font-semibold text-tj-text-main shrink-0 cursor-pointer transition-colors"
+            >
+              Choose Book…
+            </button>
+          </div>
+        ) : (
+          <div className="p-3.5 rounded-2xl border border-tj-primary/30 bg-tj-primary-light/30 dark:bg-tj-primary-light/10 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-14 rounded-md overflow-hidden shrink-0 border border-tj-border-main bg-tj-bg-recessed">
+                <StoryBookCover story={linkedStory} size="compact" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-sm font-serif font-bold text-tj-text-main truncate max-w-full">
+                    {linkedStory.title}
+                  </p>
+                  {linkedStory.isPublic === false && (
+                    <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                      <Lock className="w-2.5 h-2.5" />
+                      Private
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-tj-text-muted">
+                  <span className="px-1.5 py-0.5 rounded bg-tj-bg-card border border-tj-border-main text-tj-text-main font-semibold">
+                    {formatEditionBadge(linkedStory)}
+                  </span>
+                  <span>
+                    {linkedChaptersCount}/{linkedStory.totalChapters} ch
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (currentUser) {
+                      onRefreshPrivateStories?.();
+                    }
+                    setShowLinkBookModal(true);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-tj-border-main bg-tj-bg-card hover:bg-tj-bg-recessed text-xs font-semibold text-tj-text-main cursor-pointer transition-colors"
+                >
+                  Change
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLinkedStory(null)}
+                  className="p-1.5 rounded-lg border border-tj-border-main bg-tj-bg-card hover:bg-rose-500/10 hover:text-rose-600 text-tj-text-muted cursor-pointer transition-colors"
+                  title="Unlink book"
+                  aria-label="Unlink book"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-tj-text-main cursor-pointer select-none pt-1 border-t border-tj-border-main/50">
+              <input
+                type="checkbox"
+                checked={openSideBySideOnComplete}
+                onChange={(e) => setOpenSideBySideOnComplete(e.target.checked)}
+                className="rounded border-tj-border-main accent-tj-primary cursor-pointer"
+              />
+              <span>Open side-by-side when import is ready</span>
+            </label>
+          </div>
+        )}
       </div>
 
       {/* Source Language Selector */}
@@ -706,6 +878,36 @@ export default function ImportTextForm({
               No chapter headings detected — falling back to ~
               {targetWordsPerChapter} words per chapter.
             </p>
+          )}
+
+        {effectiveLinkedStory &&
+          rawText.trim() &&
+          linkedChaptersCount > 0 &&
+          splitResult.chapters.length !== linkedChaptersCount && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-tj-bg-card border border-tj-border-main text-[11px]">
+              <span className="text-tj-text-muted">
+                Linked book has{' '}
+                <strong className="text-tj-text-main">
+                  {linkedChaptersCount} chapter
+                  {linkedChaptersCount === 1 ? '' : 's'}
+                </strong>{' '}
+                (this import currently splits into{' '}
+                {splitResult.chapters.length}).
+              </span>
+              {linkedChaptersCount <= MAX_IMPORT_CHAPTERS && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSplitStrategy('chapter_count');
+                    setTargetChapterCount(linkedChaptersCount);
+                    setTitleOverrides({});
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-tj-primary/10 hover:bg-tj-primary/20 text-tj-primary font-semibold cursor-pointer transition-colors shrink-0"
+                >
+                  Match {linkedChaptersCount} chapters
+                </button>
+              )}
+            </div>
           )}
 
         {(splitStrategy === 'word_count' ||
@@ -1003,6 +1205,19 @@ export default function ImportTextForm({
         )}
         <span>{submitLabel()}</span>
       </button>
+
+      {!lockedLinkedStory && (
+        <LinkExistingBookModal
+          isOpen={showLinkBookModal}
+          onClose={() => setShowLinkBookModal(false)}
+          allStories={stories}
+          currentUser={currentUser}
+          selectedStoryId={linkedStory?.id ?? null}
+          privateStoriesLoading={privateStoriesLoading}
+          onRefreshPrivateStories={onRefreshPrivateStories}
+          onSelectBook={(story) => setLinkedStory(story)}
+        />
+      )}
     </form>
   );
 }

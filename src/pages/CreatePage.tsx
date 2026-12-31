@@ -3,6 +3,7 @@ import StoryConfigForm from '../components/StoryConfigForm';
 import type { ImportTextConfig } from '../hooks/useStoryGeneration';
 import type { GenerationLimitData } from '../services/db';
 import type { IUser } from '../services/types';
+import type { Story } from '../types';
 
 interface CreateStoryConfig {
   storyId?: string;
@@ -38,6 +39,9 @@ interface CreatePageProps {
   onLogin?: (mode?: 'signin' | 'signup') => void;
   onOpenSettings?: () => void;
   onBrowseLibrary?: () => void;
+  stories?: Story[];
+  privateStoriesLoading?: boolean;
+  onRefreshPrivateStories?: () => void;
 }
 
 export default function CreatePage({
@@ -51,6 +55,9 @@ export default function CreatePage({
   onLogin,
   onOpenSettings,
   onBrowseLibrary,
+  stories,
+  privateStoriesLoading,
+  onRefreshPrivateStories,
 }: CreatePageProps) {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -85,6 +92,9 @@ export default function CreatePage({
           onLogin={onLogin}
           onOpenSettings={onOpenSettings}
           onBrowseLibrary={onBrowseLibrary}
+          stories={stories}
+          privateStoriesLoading={privateStoriesLoading}
+          onRefreshPrivateStories={onRefreshPrivateStories}
         />
       )}
     </div>

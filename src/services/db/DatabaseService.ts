@@ -31,6 +31,7 @@ export interface StoryMetadataUpdate {
   genre?: string;
   language?: string;
   translationLanguage?: string;
+  editionGroupId?: string;
   editionKey?: string;
 }
 

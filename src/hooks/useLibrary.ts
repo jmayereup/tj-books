@@ -459,6 +459,9 @@ export function useLibrary(options: UseLibraryOptions) {
       if (updates.translationLanguage !== undefined) {
         cleanUpdates.translationLanguage = updates.translationLanguage;
       }
+      if (updates.editionGroupId !== undefined) {
+        cleanUpdates.editionGroupId = updates.editionGroupId.trim();
+      }
 
       const editionFieldChanged =
         cleanUpdates.cefrLevel !== undefined ||
@@ -494,22 +497,30 @@ export function useLibrary(options: UseLibraryOptions) {
         }
       }
 
+      const normalizedUpdates: Partial<Story> = { ...cleanUpdates };
+      if ('editionGroupId' in cleanUpdates) {
+        normalizedUpdates.editionGroupId =
+          cleanUpdates.editionGroupId || undefined;
+      }
+
       const applyUpdates = (list: Story[]) =>
-        list.map((s) => (s.id === story.id ? { ...s, ...cleanUpdates } : s));
+        list.map((s) =>
+          s.id === story.id ? { ...s, ...normalizedUpdates } : s,
+        );
       setPublicStories(applyUpdates);
       setPrivateStories(applyUpdates);
       setOfflineCachedStories(applyUpdates);
 
       const cached = await getStory(story.id);
       if (cached) {
-        await saveStory({ ...cached, ...cleanUpdates });
+        await saveStory({ ...cached, ...normalizedUpdates });
       }
 
       if (!story.isUnsaved && story.isPublic !== false) {
         loadStoriesMetadata({ refresh: true, storyId: story.id });
       }
 
-      return { ...story, ...cleanUpdates };
+      return { ...story, ...normalizedUpdates };
     };
 
     // Load stories metadata on login/logout or tab switch

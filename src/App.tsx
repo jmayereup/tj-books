@@ -38,6 +38,7 @@ import { useLibrary } from './hooks/useLibrary';
 import { useNotifications } from './hooks/useNotifications';
 import {
   type ConvertBookConfig,
+  type ImportTextConfig,
   useStoryGeneration,
 } from './hooks/useStoryGeneration';
 import { useStreak } from './hooks/useStreak';
@@ -474,6 +475,11 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
   const [convertModalStory, setConvertModalStory] = useState<Story | null>(
     null,
   );
+  const [pendingAutoCompare, setPendingAutoCompare] = useState<{
+    primaryStoryId: string;
+    compareStoryId: string;
+  } | null>(null);
+  const loadedPrivateStoriesUidRef = useRef<string | null>(null);
 
   const handleOpenConvertModal = (story: Story) => {
     setConvertModalStory(story);
@@ -507,6 +513,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
               genre: updated.genre,
               language: updated.language,
               translationLanguage: updated.translationLanguage,
+              editionGroupId: updated.editionGroupId,
               editionKey: updated.editionKey,
             }
           : prev,
@@ -559,13 +566,24 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     _isCompleted: boolean,
     _requestedCoverModel?: string,
     openInReader: boolean = true,
+    autoCompareStoryId?: string,
   ) => {
     if (isNewStory && openInReader) {
       setSelectedStory(story);
       setActiveChapterIdx(0);
       setActiveTab('browse');
+      if (autoCompareStoryId) {
+        setPendingAutoCompare({
+          primaryStoryId: story.id,
+          compareStoryId: autoCompareStoryId,
+        });
+      }
     } else {
       setSelectedStory((prev) => (prev && prev.id === story.id ? story : prev));
+    }
+
+    if (story.isPublic === false) {
+      void loadPrivateStories();
     }
 
     setCachedStoryIds((prev) =>
@@ -661,6 +679,12 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       handleRequestTabChange('browse');
     }
     return result;
+  };
+
+  const handleStartImportLinkedStory = async (config: ImportTextConfig) => {
+    setConvertModalStory(null);
+    setIsZenMode(false);
+    await handleImportTextStory(config);
   };
 
   const handleRequestClearStory = () => {
@@ -954,11 +978,41 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     }
   }, [stories, selectedStory, setSelectedStory]);
 
-  // Reload metadata when switching to browse tab; fetch private stories on bookshelf tab
+  // Reset private-stories-loaded flag when user changes
+  useEffect(() => {
+    loadedPrivateStoriesUidRef.current = null;
+  }, [currentUser?.uid]);
+
+  // Ensure private stories are loaded when opening a book while signed in
+  // so private texts linked to a public book appear in Side-by-Side discovery
+  useEffect(() => {
+    if (
+      selectedStory &&
+      currentUser?.uid &&
+      loadedPrivateStoriesUidRef.current !== currentUser.uid
+    ) {
+      loadedPrivateStoriesUidRef.current = currentUser.uid;
+      void loadPrivateStories();
+    }
+  }, [selectedStory, currentUser?.uid, loadPrivateStories]);
+
+  // Auto-open side-by-side reader after linked import finishes mounting
+  useEffect(() => {
+    if (
+      pendingAutoCompare &&
+      selectedStory?.id === pendingAutoCompare.primaryStoryId
+    ) {
+      const targetCompareId = pendingAutoCompare.compareStoryId;
+      setPendingAutoCompare(null);
+      void openCompareStory(targetCompareId, { syncChaptersOverride: true });
+    }
+  }, [openCompareStory, pendingAutoCompare, selectedStory?.id]);
+
+  // Reload metadata when switching to browse tab; fetch private stories on bookshelf / create tab
   useEffect(() => {
     if (activeTab === 'browse') {
       loadStoriesMetadata();
-    } else if (activeTab === 'bookshelf') {
+    } else if (activeTab === 'bookshelf' || activeTab === 'create') {
       loadPrivateStories();
     }
   }, [activeTab, loadStoriesMetadata, loadPrivateStories]);
@@ -1689,6 +1743,9 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
                   onLogin={handleLogin}
                   onOpenSettings={() => setShowSettingsModal(true)}
                   onBrowseLibrary={() => handleRequestTabChange('browse')}
+                  stories={stories}
+                  privateStoriesLoading={privateStoriesLoading}
+                  onRefreshPrivateStories={loadPrivateStories}
                 />
               </motion.div>
             ) : activeTab === 'practice' ? (
@@ -1850,6 +1907,10 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         onClose={() => setEditingMetadataStory(null)}
         story={editingMetadataStory}
         onSave={handleSaveStoryMetadata}
+        allStories={stories}
+        currentUser={currentUser}
+        privateStoriesLoading={privateStoriesLoading}
+        onRefreshPrivateStories={loadPrivateStories}
       />
       <ConvertBookModal
         isOpen={Boolean(convertModalStory)}
@@ -1860,6 +1921,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
         isPaid={isPaid}
         generationLimitData={generationLimitData}
         onConvert={handleStartConvertStory}
+        onImportText={handleStartImportLinkedStory}
+        isImporting={isGenerating || isAutoGenerating}
         onOpenExistingStory={(story) => {
           setConvertModalStory(null);
           void handleSelectStory(story);

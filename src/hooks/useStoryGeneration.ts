@@ -126,6 +126,9 @@ export interface ImportTextConfig {
   temperature?: number;
   translationLanguage?: string;
   isPublic?: boolean;
+  linkedStoryId?: string;
+  linkedEditionGroupId?: string;
+  openSideBySideOnComplete?: boolean;
 }
 
 export interface GenerationOptions {
@@ -150,6 +153,7 @@ export interface GenerationOptions {
     isCompleted: boolean,
     requestedCoverModel?: string,
     openInReader?: boolean,
+    autoCompareStoryId?: string,
   ) => void;
   /** Currently open story (needed for next-chapter / auto-generate). */
   selectedStory: Story | null;
@@ -355,6 +359,7 @@ export const useStoryGeneration = (
     initialChapterCount: number;
     isNewStory: boolean;
     requestedCoverModel?: string;
+    autoCompareStoryId?: string;
   }): Promise<void> => {
     const {
       storyId,
@@ -363,6 +368,7 @@ export const useStoryGeneration = (
       initialChapterCount,
       isNewStory,
       requestedCoverModel,
+      autoCompareStoryId,
     } = params;
 
     pollAbortControllerRef.current?.abort();
@@ -417,6 +423,9 @@ export const useStoryGeneration = (
               jobFinished,
               requestedCoverModel,
               mode !== 'convert',
+              !wasCreated && hasNotifiedCreated
+                ? autoCompareStoryId
+                : undefined,
             );
           }
           return;
@@ -1009,6 +1018,7 @@ export const useStoryGeneration = (
           temperature: config.temperature,
           translationLanguage: config.translationLanguage,
           isPublic: config.isPublic === true,
+          linkedStoryId: config.linkedStoryId,
           userId: currentUser.uid,
           userEmail: currentUser.email,
         }),
@@ -1032,8 +1042,33 @@ export const useStoryGeneration = (
         (startData.story as Story | undefined) ||
         (await dbService.fetchStory(resolvedStoryId).catch(() => null));
 
+      if (
+        config.linkedStoryId &&
+        config.linkedEditionGroupId &&
+        serverStory?.editionGroupId !== config.linkedEditionGroupId
+      ) {
+        await dbService
+          .updateStoryMetadata(resolvedStoryId, {
+            editionGroupId: config.linkedEditionGroupId,
+          })
+          .catch((err) => {
+            console.warn(
+              '[useStoryGeneration] Fallback editionGroupId update failed:',
+              err,
+            );
+          });
+      }
+
+      const resolvedEditionGroupId =
+        serverStory?.editionGroupId ||
+        (config.linkedStoryId ? config.linkedEditionGroupId : undefined);
+
       const baseStory: Story = serverStory
-        ? { ...serverStory, isUnsaved: false }
+        ? {
+            ...serverStory,
+            editionGroupId: resolvedEditionGroupId,
+            isUnsaved: false,
+          }
         : buildStory({
             storyId: resolvedStoryId,
             config: {
@@ -1053,6 +1088,7 @@ export const useStoryGeneration = (
               translationLanguage: config.translationLanguage,
               isPublic: config.isPublic === true,
               sourceType: 'imported_text',
+              editionGroupId: resolvedEditionGroupId,
             },
             chapters: [],
             currentUser,
@@ -1068,6 +1104,10 @@ export const useStoryGeneration = (
         initialChapterCount: 0,
         isNewStory: true,
         requestedCoverModel: config.coverModel,
+        autoCompareStoryId:
+          config.openSideBySideOnComplete && config.linkedStoryId
+            ? config.linkedStoryId
+            : undefined,
       });
     } catch (err: unknown) {
       const e = err as { name?: string; message?: string };
