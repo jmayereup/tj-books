@@ -1260,12 +1260,25 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
     closeCompareStory,
   });
 
+  const isCompareActive = Boolean(
+    selectedStory && (compareStory || loadingCompareStoryId),
+  );
+
   return (
     <div className="min-h-screen bg-tj-bg-main text-tj-text-main font-sans transition-colors duration-200">
       {' '}
       {/* HEADER NAVBAR */}
       {!isZenMode && (
-        <AppHeader
+        <div
+          className={
+            isCompareActive
+              ? desktopHeaderCollapsed
+                ? 'sbs:hidden'
+                : 'phone-landscape:hidden'
+              : undefined
+          }
+        >
+          <AppHeader
           isReading={Boolean(selectedStory)}
           activeTab={activeTab}
           storiesCount={visibleStories.length}
@@ -1331,6 +1344,7 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
             }
           }}
         />
+        </div>
       )}
       {isMounted && !isOnline && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs py-2 px-4 text-center font-medium flex items-center justify-center gap-2">
@@ -1343,19 +1357,21 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
       )}
       {/* CORE NAVIGATION */}
       {!isZenMode && (
-        <AppNav
-          activeTab={activeTab}
-          setActiveTab={handleRequestTabChange}
-          setSelectedStory={handleRequestClearStory}
-          storiesCount={visibleStories.length}
-          bookshelfCount={bookshelfStories.length}
-          savedVocabCount={savedVocab.length}
-          notesCount={notesCount}
-          selectedStory={selectedStory}
-          dirty={dirty}
-          isSyncing={isSyncing}
-          syncChangesToDatabase={syncChangesToDatabase}
-        />
+        <div className={isCompareActive ? 'sbs:hidden' : undefined}>
+          <AppNav
+            activeTab={activeTab}
+            setActiveTab={handleRequestTabChange}
+            setSelectedStory={handleRequestClearStory}
+            storiesCount={visibleStories.length}
+            bookshelfCount={bookshelfStories.length}
+            savedVocabCount={savedVocab.length}
+            notesCount={notesCount}
+            selectedStory={selectedStory}
+            dirty={dirty}
+            isSyncing={isSyncing}
+            syncChangesToDatabase={syncChangesToDatabase}
+          />
+        </div>
       )}
       {/* CORE FRAME LAYOUT */}
       <main
@@ -1364,8 +1380,8 @@ export default function App({ ssrPath, ssrData }: AppProps = {}) {
             ? 'w-full max-w-full px-0 py-0'
             : compareStory || loadingCompareStoryId
               ? desktopHeaderCollapsed
-                ? 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2'
-                : 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2 sm:py-3'
+                ? 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2 phone-landscape:py-1 phone-landscape:pl-[max(0.5rem,env(safe-area-inset-left))] phone-landscape:pr-[max(0.5rem,env(safe-area-inset-right))]'
+                : 'max-w-[1600px] mx-auto px-2 sm:px-4 py-2 sm:py-3 phone-landscape:py-1 phone-landscape:pl-[max(0.5rem,env(safe-area-inset-left))] phone-landscape:pr-[max(0.5rem,env(safe-area-inset-right))]'
               : desktopHeaderCollapsed
                 ? 'max-w-7xl mx-auto px-4 py-8 lg:py-3'
                 : 'max-w-7xl mx-auto px-4 py-8 lg:py-6'

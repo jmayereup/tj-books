@@ -2,6 +2,18 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@custom-variant sbs {
+  @media (min-width: 1024px), (orientation: landscape) and (min-width: 568px) {
+    @slot;
+  }
+}
+
+@custom-variant phone-landscape {
+  @media (orientation: landscape) and (max-height: 540px) and (min-width: 568px) {
+    @slot;
+  }
+}
+
 :root {
   --tj-primary-color: #1a1a1a;
   --tj-primary-hover: #000000;

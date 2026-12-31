@@ -131,6 +131,18 @@ export default function SideBySideReader({
   const rightScrollRef = useRef<HTMLDivElement>(null);
   const isProgrammaticScrollRef = useRef<'left' | 'right' | null>(null);
   const scrollSyncRafRef = useRef<number | null>(null);
+  const lastScrollTopRef = useRef<{ left: number; right: number }>({
+    left: 0,
+    right: 0,
+  });
+  const barToggleCooldownUntilRef = useRef<number>(0);
+
+  const [isCompareBarHidden, setIsCompareBarHidden] = useState(false);
+
+  useEffect(() => {
+    setIsCompareBarHidden(false);
+    lastScrollTopRef.current = { left: 0, right: 0 };
+  }, [primaryStory.id, compareStory?.id, primaryChapterIdx, compareChapterIdx]);
 
   useEffect(() => {
     return () => {
@@ -255,10 +267,9 @@ export default function SideBySideReader({
     [],
   );
 
-  // Proportional Scroll Sync
+  // Auto-hide Top Compare Bar on scroll + Proportional Scroll Sync
   const handlePaneScroll = useCallback(
     (source: 'left' | 'right') => {
-      if (!compareSyncScroll) return;
       if (isProgrammaticScrollRef.current === source) return;
 
       const sourceEl =
@@ -267,7 +278,38 @@ export default function SideBySideReader({
         source === 'left' ? rightScrollRef.current : leftScrollRef.current;
       const targetSide = source === 'left' ? 'right' : 'left';
 
-      if (!sourceEl || !targetEl) return;
+      if (!sourceEl) return;
+
+      // Update Top Compare Bar visibility based on user scroll direction
+      const currentTop = sourceEl.scrollTop;
+      const prevTop = lastScrollTopRef.current[source];
+      const delta = currentTop - prevTop;
+      const maxScroll = sourceEl.scrollHeight - sourceEl.clientHeight;
+      lastScrollTopRef.current[source] = currentTop;
+
+      if (Date.now() >= barToggleCooldownUntilRef.current) {
+        if (currentTop <= 16) {
+          setIsCompareBarHidden((hidden) => {
+            if (!hidden) return false;
+            barToggleCooldownUntilRef.current = Date.now() + 250;
+            return false;
+          });
+        } else if (delta > 10 && currentTop > 48 && maxScroll > 120) {
+          setIsCompareBarHidden((hidden) => {
+            if (hidden) return true;
+            barToggleCooldownUntilRef.current = Date.now() + 250;
+            return true;
+          });
+        } else if (delta < -14) {
+          setIsCompareBarHidden((hidden) => {
+            if (!hidden) return false;
+            barToggleCooldownUntilRef.current = Date.now() + 250;
+            return false;
+          });
+        }
+      }
+
+      if (!compareSyncScroll || !targetEl) return;
       const sourceScrollable = Math.max(
         1,
         sourceEl.scrollHeight - sourceEl.clientHeight,
@@ -282,6 +324,7 @@ export default function SideBySideReader({
       if (Math.abs(targetEl.scrollTop - nextScrollTop) < 0.5) return;
 
       isProgrammaticScrollRef.current = targetSide;
+      lastScrollTopRef.current[targetSide] = nextScrollTop;
       targetEl.scrollTop = nextScrollTop;
 
       if (scrollSyncRafRef.current !== null) {
@@ -402,22 +445,31 @@ export default function SideBySideReader({
     [compareSyncScroll, mobileActiveTab],
   );
 
-  const containerHeightClass =
-    isZenMode || desktopHeaderCollapsed
-      ? 'h-auto lg:h-[calc(100dvh-5.25rem)]'
-      : 'h-auto lg:h-[calc(100dvh-9rem)]';
+  const outerContainerClass = isZenMode
+    ? 'px-2 sm:px-4 py-2 phone-landscape:py-1 sbs:h-[100dvh] sbs:flex sbs:flex-col'
+    : desktopHeaderCollapsed
+      ? 'sbs:h-[calc(100dvh-1rem)] phone-landscape:h-[calc(100dvh-0.5rem)] sbs:flex sbs:flex-col'
+      : 'sbs:h-[calc(100dvh-4.75rem)] phone-landscape:h-[calc(100dvh-0.5rem)] sbs:flex sbs:flex-col';
 
   return (
-    <div className={isZenMode ? 'px-2 sm:px-4 py-2 space-y-2' : 'space-y-3'}>
-      {/* Top Compare Bar */}
-      <div className="bg-tj-bg-card border border-tj-border-main rounded-2xl p-1.5 sm:p-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shadow-xs">
+    <div className={outerContainerClass}>
+      {/* Top Compare Bar (auto-hides on downward scroll in sbs mode) */}
+      <div
+        className={`grid shrink-0 transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
+          isCompareBarHidden
+            ? 'grid-rows-[1fr] mb-3 sbs:grid-rows-[0fr] sbs:opacity-0 sbs:mb-0 sbs:pointer-events-none'
+            : 'grid-rows-[1fr] opacity-100 mb-3 phone-landscape:mb-1.5'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className="bg-tj-bg-card border border-tj-border-main rounded-2xl p-1.5 sm:p-2.5 phone-landscape:p-1 phone-landscape:rounded-xl flex flex-wrap phone-landscape:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 phone-landscape:gap-1 shadow-xs">
         {/* Left Controls */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap phone-landscape:flex-nowrap items-center gap-1.5 phone-landscape:gap-1">
           {!isZenMode && desktopHeaderCollapsed && (
             <button
               type="button"
               onClick={() => setDesktopHeaderCollapsed(false)}
-              className="hidden lg:inline-flex items-center gap-1 h-8 px-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed/70 hover:bg-tj-bg-recessed text-xs font-semibold text-tj-text-main cursor-pointer transition-colors"
+              className="hidden sbs:inline-flex phone-landscape:hidden items-center gap-1 h-8 px-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed/70 hover:bg-tj-bg-recessed text-xs font-semibold text-tj-text-main cursor-pointer transition-colors"
               title="Show top navigation bar"
               aria-label="Show top navigation bar"
             >
@@ -429,28 +481,30 @@ export default function SideBySideReader({
           <button
             type="button"
             onClick={onExitReader}
-            className="h-8 px-2.5 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center gap-1 cursor-pointer transition-colors"
+            className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center gap-1 cursor-pointer transition-colors"
             title="Back to library"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Library</span>
+            <span className="hidden sm:inline phone-landscape:hidden">
+              Library
+            </span>
           </button>
 
           <button
             type="button"
             onClick={onSwapStories}
             disabled={!compareStory}
-            className="h-8 px-2.5 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-40 flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-40 flex items-center gap-1.5 cursor-pointer transition-colors"
             title="Swap left and right books"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Swap</span>
+            <span className="hidden md:inline phone-landscape:hidden">Swap</span>
           </button>
 
           <button
             type="button"
             onClick={() => setCompareSyncScroll(!compareSyncScroll)}
-            className={`h-8 px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
               compareSyncScroll
                 ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
                 : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
@@ -458,13 +512,15 @@ export default function SideBySideReader({
             title="Toggle proportional scroll sync between panes"
           >
             <ScrollText className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sync Scroll</span>
+            <span className="hidden sm:inline phone-landscape:hidden">
+              Sync Scroll
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handleToggleSyncChapters}
-            className={`h-8 px-2.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+            className={`h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
               syncChapters
                 ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
                 : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
@@ -480,18 +536,20 @@ export default function SideBySideReader({
             ) : (
               <Unlink2 className="w-3.5 h-3.5" />
             )}
-            <span className="hidden sm:inline">Sync Ch</span>
+            <span className="hidden sm:inline phone-landscape:hidden">
+              Sync Ch
+            </span>
           </button>
         </div>
 
         {/* Center Shared Chapter Selector (when Sync Chapters is ON) */}
         {syncChapters && (
-          <div className="flex items-center gap-1.5 order-3 sm:order-2 w-full sm:w-auto justify-center">
+          <div className="flex items-center gap-1.5 phone-landscape:gap-1 order-3 sbs:order-2 w-full sbs:w-auto phone-landscape:min-w-0 phone-landscape:flex-1 justify-center">
             <button
               type="button"
               disabled={primaryChapterIdx <= 0}
               onClick={() => handleSyncedChapterChange(primaryChapterIdx - 1)}
-              className="h-8 w-8 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
+              className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer shrink-0"
               title="Previous chapter"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -502,7 +560,7 @@ export default function SideBySideReader({
                 handleSyncedChapterChange(parseInt(e.target.value, 10))
               }
               aria-label="Synced chapter selector"
-              className="h-8 px-2.5 rounded-xl border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-semibold text-tj-text-main max-w-[220px] truncate cursor-pointer"
+              className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 phone-landscape:max-w-[170px] phone-landscape:min-w-0 rounded-xl border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-semibold text-tj-text-main max-w-[220px] truncate cursor-pointer"
             >
               {Array.from({ length: maxSyncedChapters }, (_, idx) => {
                 const leftCh = primaryStory.chapters?.[idx];
@@ -523,7 +581,7 @@ export default function SideBySideReader({
               type="button"
               disabled={primaryChapterIdx >= maxSyncedChapters - 1}
               onClick={() => handleSyncedChapterChange(primaryChapterIdx + 1)}
-              className="h-8 w-8 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
+              className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer shrink-0"
               title="Next chapter"
             >
               <ChevronRight className="w-4 h-4" />
@@ -532,7 +590,7 @@ export default function SideBySideReader({
         )}
 
         {/* Right Controls */}
-        <div className="flex items-center gap-1.5 order-2 sm:order-3">
+        <div className="flex items-center gap-1.5 phone-landscape:gap-1 order-2 sbs:order-3 shrink-0">
           {/* Mobile Layout Toggle */}
           <button
             type="button"
@@ -541,7 +599,7 @@ export default function SideBySideReader({
                 compareMobileLayout === 'tabs' ? 'stacked' : 'tabs',
               )
             }
-            className="lg:hidden h-8 w-8 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+            className="sbs:hidden h-8 w-8 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
             title={
               compareMobileLayout === 'tabs'
                 ? 'Switch to stacked split view'
@@ -558,7 +616,7 @@ export default function SideBySideReader({
           <button
             type="button"
             onClick={() => setShowSettingsModal(true)}
-            className="h-8 w-8 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+            className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
             title="Shared reader settings"
           >
             <Settings2 className="w-4 h-4" />
@@ -567,7 +625,7 @@ export default function SideBySideReader({
           <button
             type="button"
             onClick={() => setIsZenMode(!isZenMode)}
-            className="h-8 px-2.5 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:w-7 phone-landscape:px-0 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center gap-1.5 cursor-pointer"
             title={isZenMode ? 'Exit Zen Mode' : 'Enter Zen Mode'}
           >
             {isZenMode ? (
@@ -575,16 +633,18 @@ export default function SideBySideReader({
             ) : (
               <Eye className="w-4 h-4" />
             )}
-            <span className="hidden sm:inline">
+            <span className="hidden sm:inline phone-landscape:hidden">
               {isZenMode ? 'Exit' : 'Zen'}
             </span>
           </button>
         </div>
       </div>
+        </div>
+      </div>
 
       {/* Mobile Tabs Switcher (sticky so it stays accessible after header scrolls away) */}
       {compareMobileLayout === 'tabs' && (
-        <div className="lg:hidden sticky top-0 z-30 shadow-xs grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-tj-bg-recessed/95 backdrop-blur-sm border border-tj-border-main">
+        <div className="sbs:hidden sticky top-0 z-30 mb-2 shadow-xs grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-tj-bg-recessed/95 backdrop-blur-sm border border-tj-border-main">
           <button
             type="button"
             onClick={() => handleSwitchMobileTab('left')}
@@ -614,9 +674,9 @@ export default function SideBySideReader({
       <div
         className={`grid ${
           compareMobileLayout === 'stacked'
-            ? 'grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4'
-            : 'grid-cols-1 lg:grid-cols-2 lg:gap-4'
-        } ${containerHeightClass}`}
+            ? 'grid-cols-1 gap-3 sbs:grid-cols-2 sbs:gap-3 phone-landscape:gap-1.5'
+            : 'grid-cols-1 sbs:grid-cols-2 sbs:gap-3 phone-landscape:gap-1.5'
+        } sbs:flex-1 sbs:min-h-0`}
       >
         <ReaderPane
           paneId="left"
@@ -652,9 +712,9 @@ export default function SideBySideReader({
           className={
             compareMobileLayout === 'tabs'
               ? mobileActiveTab === 'left'
-                ? 'flex lg:h-full'
-                : 'hidden lg:flex lg:h-full'
-              : 'flex h-[47dvh] lg:h-full'
+                ? 'flex sbs:h-full'
+                : 'hidden sbs:flex sbs:h-full'
+              : 'flex h-[47dvh] sbs:h-full'
           }
         />
 
@@ -693,9 +753,9 @@ export default function SideBySideReader({
           className={
             compareMobileLayout === 'tabs'
               ? mobileActiveTab === 'right'
-                ? 'flex lg:h-full'
-                : 'hidden lg:flex lg:h-full'
-              : 'flex h-[47dvh] lg:h-full'
+                ? 'flex sbs:h-full'
+                : 'hidden sbs:flex sbs:h-full'
+              : 'flex h-[47dvh] sbs:h-full'
           }
         />
       </div>

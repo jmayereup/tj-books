@@ -54,7 +54,7 @@ export default function TranslationToast({
           transition={{ type: 'spring', damping: 28, stiffness: 240 }}
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
-          className="fixed bottom-0 left-0 right-0 z-50 w-full flex flex-col max-h-[50dvh] bg-tj-bg-card/95 dark:bg-tj-bg-card/95 backdrop-blur-md border-t border-tj-border-main shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.1),0_-8px_10px_-6px_rgba(0,0,0,0.1)] select-text touch-pan-x"
+          className="fixed bottom-0 left-0 right-0 z-50 w-full flex flex-col max-h-[50dvh] phone-landscape:max-h-[72dvh] bg-tj-bg-card/95 dark:bg-tj-bg-card/95 backdrop-blur-md border-t border-tj-border-main shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.1),0_-8px_10px_-6px_rgba(0,0,0,0.1)] select-text touch-pan-x"
           drag="y"
           dragControls={dragControls}
           dragListener={false}

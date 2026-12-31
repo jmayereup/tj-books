@@ -726,29 +726,37 @@ function ReaderPane({
     <div
       className={`flex flex-col min-w-0 ${
         useNaturalScrollOnMobile
-          ? 'lg:h-full overflow-x-clip lg:overflow-hidden'
+          ? 'sbs:h-full overflow-x-clip sbs:overflow-hidden'
           : 'h-full overflow-hidden'
       } bg-tj-bg-card border border-tj-border-main rounded-xl shadow-xs ${className}`}
     >
-      {/* Pane Header */}
-      <div className="shrink-0 rounded-t-xl bg-tj-bg-card/95 backdrop-blur-sm border-b border-tj-border-main px-3 py-2 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 min-w-0">
+      {/* Scrollable Pane Body (includes Pane Header so it scrolls away cleanly) */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={onScroll}
+        className={`compare-pane-scroll flex-1 ${
+          useNaturalScrollOnMobile ? 'sbs:overflow-y-auto' : 'overflow-y-auto'
+        } relative`}
+      >
+        {/* Pane Header */}
+        <div className="shrink-0 rounded-t-xl bg-tj-bg-card/95 backdrop-blur-sm border-b border-tj-border-main px-3 py-2 phone-landscape:px-2 phone-landscape:py-1 flex flex-col gap-2 phone-landscape:gap-1">
+        <div className="flex items-center justify-between gap-2 phone-landscape:gap-1 min-w-0">
           {/* Book Switcher */}
           <button
             type="button"
             onClick={onOpenBookPicker}
-            className="min-w-0 flex-1 flex items-center gap-2 text-left rounded-lg px-2 py-1 hover:bg-tj-bg-recessed transition-colors cursor-pointer"
+            className="min-w-0 flex-1 flex items-center gap-2 text-left rounded-lg px-2 py-1 phone-landscape:px-1.5 phone-landscape:py-0.5 hover:bg-tj-bg-recessed transition-colors cursor-pointer"
             title="Switch book in this pane"
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-sm font-serif font-bold text-tj-text-main truncate">
+                <span className="text-sm phone-landscape:text-xs font-serif font-bold text-tj-text-main truncate">
                   {story ? story.title : 'Loading book…'}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-tj-text-muted shrink-0" />
               </div>
               {story && (
-                <span className="inline-block text-[10px] font-mono text-tj-text-muted font-semibold truncate">
+                <span className="inline-block text-[10px] phone-landscape:text-[9px] leading-tight font-mono text-tj-text-muted font-semibold truncate">
                   {formatEditionBadge(story)}
                 </span>
               )}
@@ -762,7 +770,7 @@ function ReaderPane({
                 <button
                   type="button"
                   onClick={handleToggleReadChapter}
-                  className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                  className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
                     isSpeaking
                       ? isPaused
                         ? 'bg-amber-100 dark:bg-amber-955/50 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-800'
@@ -788,7 +796,7 @@ function ReaderPane({
                   <button
                     type="button"
                     onClick={stopSentenceQueue}
-                    className="h-7 w-7 rounded-lg border border-transparent text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
+                    className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-transparent text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
                     title="Stop audio"
                   >
                     <Square className="w-3.5 h-3.5" />
@@ -800,7 +808,7 @@ function ReaderPane({
                   <button
                     type="button"
                     onClick={() => setShowVoiceMenu((v) => !v)}
-                    className="h-7 w-7 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+                    className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
                     title="Select voice for this pane"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
@@ -836,7 +844,7 @@ function ReaderPane({
                   <button
                     type="button"
                     onClick={() => setShowBilingual((b) => !b)}
-                    className={`h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
                       showBilingual
                         ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
                         : 'border-tj-border-main text-tj-text-muted hover:bg-tj-bg-recessed'
@@ -855,7 +863,7 @@ function ReaderPane({
                   <button
                     type="button"
                     onClick={() => setIsSwapped((s) => !s)}
-                    className={`h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
                       isSwapped
                         ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
                         : 'border-tj-border-main text-tj-text-muted hover:bg-tj-bg-recessed'
@@ -871,7 +879,7 @@ function ReaderPane({
             <button
               type="button"
               onClick={onPromoteToFullView}
-              className="h-7 w-7 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+              className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
               title="Open full view of this book"
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -880,7 +888,7 @@ function ReaderPane({
             <button
               type="button"
               onClick={onClosePane}
-              className="h-7 w-7 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
+              className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
               title="Close this pane"
             >
               <X className="w-3.5 h-3.5" />
@@ -890,21 +898,23 @@ function ReaderPane({
 
         {/* Per-Pane Chapter Controls (only when Chapter Sync is OFF) */}
         {!syncChapters && story && safeChapters.length > 0 && (
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-tj-border-main/60">
+          <div className="flex items-center justify-between gap-2 phone-landscape:gap-1 pt-1 phone-landscape:pt-0.5 border-t border-tj-border-main/60">
             <button
               type="button"
               disabled={chapterIdx <= 0}
               onClick={() => onSelectChapter(chapterIdx - 1)}
-              className="h-7 px-2 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2 phone-landscape:h-6 phone-landscape:px-1.5 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Prev</span>
+              <span className="hidden sm:inline phone-landscape:hidden">
+                Prev
+              </span>
             </button>
             <select
               value={Math.min(chapterIdx, safeChapters.length - 1)}
               onChange={(e) => onSelectChapter(parseInt(e.target.value, 10))}
               aria-label={`Select chapter for ${story.title}`}
-              className="flex-1 min-w-0 px-2 py-1 rounded-lg border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-medium text-tj-text-main truncate cursor-pointer"
+              className="flex-1 min-w-0 px-2 py-1 phone-landscape:py-0.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-medium text-tj-text-main truncate cursor-pointer"
             >
               {safeChapters.map((ch, idx) => (
                 <option key={ch.chapterNumber} value={idx}>
@@ -916,25 +926,23 @@ function ReaderPane({
               type="button"
               disabled={chapterIdx >= safeChapters.length - 1}
               onClick={() => onSelectChapter(chapterIdx + 1)}
-              className="h-7 px-2 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+              className="h-7 px-2 phone-landscape:h-6 phone-landscape:px-1.5 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
             >
-              <span className="hidden sm:inline">Next</span>
+              <span className="hidden sm:inline phone-landscape:hidden">
+                Next
+              </span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
       </div>
 
-      {/* Scrollable Pane Body */}
-      <div
-        ref={scrollContainerRef}
-        onScroll={onScroll}
-        className={`compare-pane-scroll flex-1 ${
-          useNaturalScrollOnMobile ? 'lg:overflow-y-auto' : 'overflow-y-auto'
-        } px-4 sm:px-6 py-5 relative ${
-          isActiveLookupPane && interaction.isDrawerOpen ? 'pb-56' : 'pb-12'
-        }`}
-      >
+        {/* Inner padded content wrapper below full-width Pane Header */}
+        <div
+          className={`px-4 sm:px-6 py-5 phone-landscape:px-3 phone-landscape:py-2.5 ${
+            isActiveLookupPane && interaction.isDrawerOpen ? 'pb-56' : 'pb-12'
+          }`}
+        >
         {isLoading || !story ? (
           <div className="flex flex-col items-center justify-center h-full min-h-[240px] gap-3 text-tj-text-muted">
             <Loader2 className="w-6 h-6 animate-spin text-tj-primary" />
@@ -983,7 +991,7 @@ function ReaderPane({
           <div className="max-w-2xl mx-auto">
             {/* Progress bar */}
             {story.totalChapters > 0 && (
-              <div className="h-0.5 w-full bg-tj-bg-recessed rounded-full overflow-hidden mb-4">
+              <div className="h-0.5 w-full bg-tj-bg-recessed rounded-full overflow-hidden mb-4 phone-landscape:mb-2">
                 <div
                   className="h-full bg-tj-tertiary transition-all duration-300"
                   style={{
@@ -994,7 +1002,7 @@ function ReaderPane({
             )}
 
             {/* Chapter Heading */}
-            <div className="mb-5">
+            <div className="mb-5 phone-landscape:mb-2.5">
               <div className="text-[10px] font-mono uppercase tracking-wider text-tj-text-muted font-bold mb-1">
                 Chapter {activeChapter.chapterNumber} of {story.totalChapters}
               </div>
@@ -1002,11 +1010,11 @@ function ReaderPane({
                 lang={getLanguageCodeFromName(
                   interaction.effectivePrimaryLanguage,
                 )}
-                className="text-xl sm:text-2xl font-medium font-serif text-tj-text-main tracking-tight leading-snug break-words"
+                className="text-xl sm:text-2xl phone-landscape:text-base font-medium font-serif text-tj-text-main tracking-tight leading-snug break-words"
               >
                 {activeChapter.title}
               </h2>
-              <div className="h-0.5 w-10 bg-tj-tertiary mt-2.5" />
+              <div className="h-0.5 w-10 bg-tj-tertiary mt-2.5 phone-landscape:mt-1.5" />
             </div>
 
             {/* Paragraphs */}
@@ -1329,6 +1337,7 @@ function ReaderPane({
             </div>
           </div>
         ) : null}
+        </div>
       </div>
     </div>
   );
