@@ -14,7 +14,9 @@ export interface SelectedWordData {
 export interface TranslationToastProps {
   selectedWord: SelectedWordData | null;
   setSelectedWord: (word: SelectedWordData | null) => void;
-  isOpen: boolean;
+  isDrawerOpen: boolean;
+  onOpenDrawer: (opts?: { autoFetch?: boolean }) => void;
+  onCollapseDrawer?: () => void;
   onClose: () => void;
   story: Story;
   currentUser: IUser | null;
@@ -29,6 +31,9 @@ export interface TranslationToastProps {
   onNavigatePrev: () => void;
   onNavigateNext: () => void;
   selectedWordRange?: [number, number] | null;
+  selectionSource?: 'tap' | 'native' | null;
+  canHighlight?: boolean;
+  onPreserveSelectionForEdit?: () => void;
   activeHighlight?: StoryHighlight | null;
   onSelectHighlightColor?: (color: HighlightColor) => void;
   onSaveHighlightNote?: (note: string) => void;
@@ -37,4 +42,8 @@ export interface TranslationToastProps {
   setAutoPlayWord?: (enabled: boolean) => void;
   onResumeChapterFromWord?: () => void;
   onOpenAuth?: (mode?: 'signin' | 'signup') => void;
+}
+
+export function buildFactCheckSearchUrl(text: string): string {
+  return `https://www.google.com/search?q=${encodeURIComponent(`fact check ${text.trim()}`)}`;
 }

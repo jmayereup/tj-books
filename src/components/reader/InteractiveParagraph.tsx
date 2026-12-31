@@ -201,7 +201,7 @@ function InteractiveParagraph({
       isCode,
     );
 
-    return `${styleConfig.bgClass} ${noteBorder} ${roundedClass} ${paddingClass} mx-0 cursor-pointer transition select-none ${baseWeight}${inlineClasses}`;
+    return `${styleConfig.bgClass} ${noteBorder} ${roundedClass} ${paddingClass} mx-0 cursor-pointer transition select-text ${baseWeight}${inlineClasses}`;
   };
 
   const getWordStyle = (
@@ -253,7 +253,7 @@ function InteractiveParagraph({
             : isActiveEnd
               ? 'rounded-r-xs rounded-l-none'
               : 'rounded-none';
-      return `text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 ${activeRoundedClass} underline decoration-2 decoration-tj-primary underline-offset-4 px-0 mx-0 cursor-pointer transition ${baseWeight}${inlineClasses} select-none`;
+      return `text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 ${activeRoundedClass} underline decoration-2 decoration-tj-primary underline-offset-4 px-0 mx-0 cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
     }
 
     if (highlight) {
@@ -268,16 +268,16 @@ function InteractiveParagraph({
       );
     }
     if (isSaved) {
-      return `text-amber-800 dark:text-amber-300 border-b border-amber-500/35 dark:border-amber-400/20 hover:border-amber-600 dark:hover:border-amber-400 ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-none`;
+      return `text-amber-800 dark:text-amber-300 border-b border-amber-500/35 dark:border-amber-400/20 hover:border-amber-600 dark:hover:border-amber-400 ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
     }
     if (isGlossary) {
-      return `text-tj-primary dark:text-tj-primary-hover border-b border-tj-primary-border/60 dark:border-tj-primary-border/30 hover:border-tj-primary dark:hover:border-tj-primary-hover ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-none`;
+      return `text-tj-primary dark:text-tj-primary-hover border-b border-tj-primary-border/60 dark:border-tj-primary-border/30 hover:border-tj-primary dark:hover:border-tj-primary-hover ${paddingClass} cursor-pointer transition ${baseWeight}${inlineClasses} select-text`;
     }
 
     if (isSpaceLess) {
-      return `hover:text-tj-primary px-0 cursor-pointer transition underline decoration-transparent hover:decoration-tj-primary-border${inlineClasses} select-none`;
+      return `hover:text-tj-primary px-0 cursor-pointer transition underline decoration-transparent hover:decoration-tj-primary-border${inlineClasses} select-text`;
     }
-    return `hover:text-tj-primary px-1 -mx-1 cursor-pointer transition ${baseWeight}${inlineClasses} underline decoration-transparent hover:decoration-tj-primary-border select-none`;
+    return `hover:text-tj-primary px-1 -mx-1 cursor-pointer transition ${baseWeight}${inlineClasses} underline decoration-transparent hover:decoration-tj-primary-border select-text`;
   };
 
   let startSegIdx = -1;
@@ -461,7 +461,7 @@ function InteractiveParagraph({
       return (
         <span
           key={seg.key}
-          className={`text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-none px-0 mx-0 underline decoration-2 decoration-tj-primary underline-offset-4 cursor-pointer ${seg.isBold ? '' : isSpaceLess ? '' : 'font-medium'}${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)} select-none`}
+          className={`text-tj-primary dark:text-tj-primary-hover bg-tj-primary/10 dark:bg-tj-primary/20 rounded-none px-0 mx-0 underline decoration-2 decoration-tj-primary underline-offset-4 cursor-pointer ${seg.isBold ? '' : isSpaceLess ? '' : 'font-medium'}${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)} select-text`}
         >
           {seg.segment}
         </span>
@@ -500,7 +500,7 @@ function InteractiveParagraph({
     return (
       <span
         key={seg.key}
-        className={`select-none${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)}`}
+        className={`select-text${getInlineStyleClasses(seg.isBold, seg.isItalic, seg.isStrikethrough, seg.isCode)}`}
       >
         {seg.segment}
       </span>

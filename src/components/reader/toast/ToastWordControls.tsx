@@ -2,11 +2,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Play,
+  SearchCheck,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import type { SelectedWordData } from './types';
+import { buildFactCheckSearchUrl, type SelectedWordData } from './types';
 
 interface ToastWordControlsProps {
   selectedWord: SelectedWordData;
@@ -134,9 +135,21 @@ export default function ToastWordControls({
               </span>
             </button>
           )}
+          <a
+            href={buildFactCheckSearchUrl(selectedWord.word)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="h-6 md:h-7 flex items-center gap-1 px-2 md:px-2.5 bg-tj-bg-card hover:bg-tj-bg-recessed text-tj-text-muted hover:text-tj-primary border border-tj-border-main rounded-xl text-[11px] md:text-xs font-semibold cursor-pointer shadow-2xs transition-colors shrink-0"
+            title="Fact check on Google"
+            aria-label="Fact check on Google"
+          >
+            <SearchCheck className="w-3 h-3" />
+            <span>Fact check</span>
+          </a>
         </div>
 
-        {/* Phrase count badge (selection range is adjusted with drag handles) */}
+        {/* Phrase count badge */}
         {selectedWordRange && (
           <div className="flex items-center bg-tj-bg-recessed px-2 py-0.5 rounded-lg border border-tj-border-main/60 shrink-0">
             <span className="text-[10px] md:text-[11px] text-slate-500 dark:text-slate-400 font-medium select-none">

@@ -463,182 +463,192 @@ export default function SideBySideReader({
       >
         <div className="overflow-hidden">
           <div className="bg-tj-bg-card border border-tj-border-main rounded-2xl p-1.5 sm:p-2.5 phone-landscape:p-1 phone-landscape:rounded-xl flex flex-wrap phone-landscape:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 phone-landscape:gap-1 shadow-xs">
-        {/* Left Controls */}
-        <div className="flex flex-wrap phone-landscape:flex-nowrap items-center gap-1.5 phone-landscape:gap-1">
-          {!isZenMode && desktopHeaderCollapsed && (
-            <button
-              type="button"
-              onClick={() => setDesktopHeaderCollapsed(false)}
-              className="hidden sbs:inline-flex phone-landscape:hidden items-center gap-1 h-8 px-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed/70 hover:bg-tj-bg-recessed text-xs font-semibold text-tj-text-main cursor-pointer transition-colors"
-              title="Show top navigation bar"
-              aria-label="Show top navigation bar"
-            >
-              <img src="/tj-logo.svg" alt="" className="w-4 h-4 rounded-xs" />
-              <ChevronDown className="w-3.5 h-3.5 text-tj-text-muted" />
-            </button>
-          )}
+            {/* Left Controls */}
+            <div className="flex flex-wrap phone-landscape:flex-nowrap items-center gap-1.5 phone-landscape:gap-1">
+              {!isZenMode && desktopHeaderCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setDesktopHeaderCollapsed(false)}
+                  className="hidden sbs:inline-flex phone-landscape:hidden items-center gap-1 h-8 px-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed/70 hover:bg-tj-bg-recessed text-xs font-semibold text-tj-text-main cursor-pointer transition-colors"
+                  title="Show top navigation bar"
+                  aria-label="Show top navigation bar"
+                >
+                  <img
+                    src="/tj-logo.svg"
+                    alt=""
+                    className="w-4 h-4 rounded-xs"
+                  />
+                  <ChevronDown className="w-3.5 h-3.5 text-tj-text-muted" />
+                </button>
+              )}
 
-          <button
-            type="button"
-            onClick={onExitReader}
-            className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center gap-1 cursor-pointer transition-colors"
-            title="Back to library"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline phone-landscape:hidden">
-              Library
-            </span>
-          </button>
+              <button
+                type="button"
+                onClick={onExitReader}
+                className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center gap-1 cursor-pointer transition-colors"
+                title="Back to library"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline phone-landscape:hidden">
+                  Library
+                </span>
+              </button>
 
-          <button
-            type="button"
-            onClick={onSwapStories}
-            disabled={!compareStory}
-            className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-40 flex items-center gap-1.5 cursor-pointer transition-colors"
-            title="Swap left and right books"
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5" />
-            <span className="hidden md:inline phone-landscape:hidden">Swap</span>
-          </button>
+              <button
+                type="button"
+                onClick={onSwapStories}
+                disabled={!compareStory}
+                className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-40 flex items-center gap-1.5 cursor-pointer transition-colors"
+                title="Swap left and right books"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span className="hidden md:inline phone-landscape:hidden">
+                  Swap
+                </span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setCompareSyncScroll(!compareSyncScroll)}
-            className={`h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-              compareSyncScroll
-                ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
-                : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
-            }`}
-            title="Toggle proportional scroll sync between panes"
-          >
-            <ScrollText className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline phone-landscape:hidden">
-              Sync Scroll
-            </span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setCompareSyncScroll(!compareSyncScroll)}
+                className={`h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  compareSyncScroll
+                    ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
+                    : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
+                }`}
+                title="Toggle proportional scroll sync between panes"
+              >
+                <ScrollText className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline phone-landscape:hidden">
+                  Sync Scroll
+                </span>
+              </button>
 
-          <button
-            type="button"
-            onClick={handleToggleSyncChapters}
-            className={`h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
-              syncChapters
-                ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
-                : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
-            }`}
-            title={
-              syncChapters
-                ? 'Chapters are synced — click to navigate independently'
-                : 'Chapters are independent — click to sync together'
-            }
-          >
-            {syncChapters ? (
-              <Link2 className="w-3.5 h-3.5" />
-            ) : (
-              <Unlink2 className="w-3.5 h-3.5" />
+              <button
+                type="button"
+                onClick={handleToggleSyncChapters}
+                className={`h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  syncChapters
+                    ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
+                    : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
+                }`}
+                title={
+                  syncChapters
+                    ? 'Chapters are synced — click to navigate independently'
+                    : 'Chapters are independent — click to sync together'
+                }
+              >
+                {syncChapters ? (
+                  <Link2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Unlink2 className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline phone-landscape:hidden">
+                  Sync Ch
+                </span>
+              </button>
+            </div>
+
+            {/* Center Shared Chapter Selector (when Sync Chapters is ON) */}
+            {syncChapters && (
+              <div className="flex items-center gap-1.5 phone-landscape:gap-1 order-3 sbs:order-2 w-full sbs:w-auto phone-landscape:min-w-0 phone-landscape:flex-1 justify-center">
+                <button
+                  type="button"
+                  disabled={primaryChapterIdx <= 0}
+                  onClick={() =>
+                    handleSyncedChapterChange(primaryChapterIdx - 1)
+                  }
+                  className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer shrink-0"
+                  title="Previous chapter"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <select
+                  value={Math.min(primaryChapterIdx, maxSyncedChapters - 1)}
+                  onChange={(e) =>
+                    handleSyncedChapterChange(parseInt(e.target.value, 10))
+                  }
+                  aria-label="Synced chapter selector"
+                  className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 phone-landscape:max-w-[170px] phone-landscape:min-w-0 rounded-xl border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-semibold text-tj-text-main max-w-[220px] truncate cursor-pointer"
+                >
+                  {Array.from({ length: maxSyncedChapters }, (_, idx) => {
+                    const leftCh = primaryStory.chapters?.[idx];
+                    const label = leftCh
+                      ? `Ch ${idx + 1}: ${leftCh.title}`
+                      : `Chapter ${idx + 1}`;
+                    return (
+                      <option
+                        key={leftCh?.chapterNumber ?? `ch-${idx + 1}`}
+                        value={idx}
+                      >
+                        {label}
+                      </option>
+                    );
+                  })}
+                </select>
+                <button
+                  type="button"
+                  disabled={primaryChapterIdx >= maxSyncedChapters - 1}
+                  onClick={() =>
+                    handleSyncedChapterChange(primaryChapterIdx + 1)
+                  }
+                  className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer shrink-0"
+                  title="Next chapter"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             )}
-            <span className="hidden sm:inline phone-landscape:hidden">
-              Sync Ch
-            </span>
-          </button>
-        </div>
 
-        {/* Center Shared Chapter Selector (when Sync Chapters is ON) */}
-        {syncChapters && (
-          <div className="flex items-center gap-1.5 phone-landscape:gap-1 order-3 sbs:order-2 w-full sbs:w-auto phone-landscape:min-w-0 phone-landscape:flex-1 justify-center">
-            <button
-              type="button"
-              disabled={primaryChapterIdx <= 0}
-              onClick={() => handleSyncedChapterChange(primaryChapterIdx - 1)}
-              className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer shrink-0"
-              title="Previous chapter"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <select
-              value={Math.min(primaryChapterIdx, maxSyncedChapters - 1)}
-              onChange={(e) =>
-                handleSyncedChapterChange(parseInt(e.target.value, 10))
-              }
-              aria-label="Synced chapter selector"
-              className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:px-2 phone-landscape:max-w-[170px] phone-landscape:min-w-0 rounded-xl border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-semibold text-tj-text-main max-w-[220px] truncate cursor-pointer"
-            >
-              {Array.from({ length: maxSyncedChapters }, (_, idx) => {
-                const leftCh = primaryStory.chapters?.[idx];
-                const label = leftCh
-                  ? `Ch ${idx + 1}: ${leftCh.title}`
-                  : `Chapter ${idx + 1}`;
-                return (
-                  <option
-                    key={leftCh?.chapterNumber ?? `ch-${idx + 1}`}
-                    value={idx}
-                  >
-                    {label}
-                  </option>
-                );
-              })}
-            </select>
-            <button
-              type="button"
-              disabled={primaryChapterIdx >= maxSyncedChapters - 1}
-              onClick={() => handleSyncedChapterChange(primaryChapterIdx + 1)}
-              className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer shrink-0"
-              title="Next chapter"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+            {/* Right Controls */}
+            <div className="flex items-center gap-1.5 phone-landscape:gap-1 order-2 sbs:order-3 shrink-0">
+              {/* Mobile Layout Toggle */}
+              <button
+                type="button"
+                onClick={() =>
+                  setCompareMobileLayout(
+                    compareMobileLayout === 'tabs' ? 'stacked' : 'tabs',
+                  )
+                }
+                className="sbs:hidden h-8 w-8 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+                title={
+                  compareMobileLayout === 'tabs'
+                    ? 'Switch to stacked split view'
+                    : 'Switch to tabbed view'
+                }
+              >
+                {compareMobileLayout === 'tabs' ? (
+                  <Rows2 className="w-4 h-4" />
+                ) : (
+                  <SquareStack className="w-4 h-4" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSettingsModal(true)}
+                className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+                title="Shared reader settings"
+              >
+                <Settings2 className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsZenMode(!isZenMode)}
+                className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:w-7 phone-landscape:px-0 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center gap-1.5 cursor-pointer"
+                title={isZenMode ? 'Exit Zen Mode' : 'Enter Zen Mode'}
+              >
+                {isZenMode ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+                <span className="hidden sm:inline phone-landscape:hidden">
+                  {isZenMode ? 'Exit' : 'Zen'}
+                </span>
+              </button>
+            </div>
           </div>
-        )}
-
-        {/* Right Controls */}
-        <div className="flex items-center gap-1.5 phone-landscape:gap-1 order-2 sbs:order-3 shrink-0">
-          {/* Mobile Layout Toggle */}
-          <button
-            type="button"
-            onClick={() =>
-              setCompareMobileLayout(
-                compareMobileLayout === 'tabs' ? 'stacked' : 'tabs',
-              )
-            }
-            className="sbs:hidden h-8 w-8 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
-            title={
-              compareMobileLayout === 'tabs'
-                ? 'Switch to stacked split view'
-                : 'Switch to tabbed view'
-            }
-          >
-            {compareMobileLayout === 'tabs' ? (
-              <Rows2 className="w-4 h-4" />
-            ) : (
-              <SquareStack className="w-4 h-4" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowSettingsModal(true)}
-            className="h-8 w-8 phone-landscape:h-7 phone-landscape:w-7 rounded-xl border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
-            title="Shared reader settings"
-          >
-            <Settings2 className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsZenMode(!isZenMode)}
-            className="h-8 px-2.5 phone-landscape:h-7 phone-landscape:w-7 phone-landscape:px-0 rounded-xl border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center gap-1.5 cursor-pointer"
-            title={isZenMode ? 'Exit Zen Mode' : 'Enter Zen Mode'}
-          >
-            {isZenMode ? (
-              <EyeOff className="w-4 h-4" />
-            ) : (
-              <Eye className="w-4 h-4" />
-            )}
-            <span className="hidden sm:inline phone-landscape:hidden">
-              {isZenMode ? 'Exit' : 'Zen'}
-            </span>
-          </button>
-        </div>
-      </div>
         </div>
       </div>
 
@@ -766,10 +776,10 @@ export default function SideBySideReader({
           isOnline={isOnline}
           selectedWord={activeLookup.selectedWord}
           setSelectedWord={activeLookup.setSelectedWord}
-          isOpen={Boolean(
-            activeLookup.selectedWord && activeLookup.isDrawerOpen,
-          )}
-          onClose={activeLookup.clearSelection}
+          isDrawerOpen={activeLookup.isDrawerOpen}
+          onOpenDrawer={activeLookup.openTranslationDrawer}
+          onCollapseDrawer={activeLookup.collapseDrawer}
+          onClose={activeLookup.closeSelection}
           story={activeLookup.story}
           currentUser={currentUser}
           handleFetchTranslation={() => {
@@ -785,6 +795,9 @@ export default function SideBySideReader({
           onNavigatePrev={activeLookup.onNavigatePrev}
           onNavigateNext={activeLookup.onNavigateNext}
           selectedWordRange={activeLookup.selectedWordRange}
+          selectionSource={activeLookup.selectionSource}
+          canHighlight={activeLookup.canHighlight}
+          onPreserveSelectionForEdit={activeLookup.preserveSelectionForEdit}
           activeHighlight={activeLookup.activeHighlight}
           onSelectHighlightColor={activeLookup.onSelectHighlightColor}
           onSaveHighlightNote={activeLookup.onSaveHighlightNote}

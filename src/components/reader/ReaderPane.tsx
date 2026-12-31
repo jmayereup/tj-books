@@ -25,6 +25,7 @@ import {
   useState,
 } from 'react';
 import { useChapterWordInteraction } from '../../hooks/useChapterWordInteraction';
+import { useNativeTextSelection } from '../../hooks/useNativeTextSelection';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { useStoryHighlights } from '../../hooks/useStoryHighlights';
 import type { IUser } from '../../services/types';
@@ -43,10 +44,6 @@ import { findSentenceIndexForSelection } from '../../utils/sentenceChunker';
 import { countWords } from '../../utils/wordCounter';
 import ChapterQuestions from './ChapterQuestions';
 import InteractiveParagraph from './InteractiveParagraph';
-import TextSelectionOverlay, {
-  type ActiveSelectionCoords,
-  useDesktopWordDragSelect,
-} from './TextSelectionOverlay';
 import type { SelectedWordData } from './toast/types';
 import VocabGlossary from './VocabGlossary';
 
@@ -56,6 +53,9 @@ export interface PaneLookupController {
   selectedWord: SelectedWordData | null;
   setSelectedWord: (word: SelectedWordData | null) => void;
   clearSelection: () => void;
+  closeSelection: () => void;
+  collapseDrawer: () => void;
+  preserveSelectionForEdit: () => void;
   openTranslationDrawer: (opts?: { autoFetch?: boolean }) => void;
   handleFetchTranslation: (targetLangOverride?: string) => Promise<void>;
   handleSaveWordRecord: () => void;
@@ -77,6 +77,8 @@ export interface PaneLookupController {
   autoPlayWord: boolean;
   setAutoPlayWord: (enabled: boolean) => void;
   isDrawerOpen: boolean;
+  selectionSource: 'tap' | 'native' | null;
+  canHighlight: boolean;
 }
 
 export interface PaneAudioState {
@@ -387,6 +389,9 @@ function ReaderPane({
   const lookupActionsRef = useRef({
     setSelectedWord: interaction.setSelectedWord,
     clearSelection: interaction.clearSelection,
+    closeSelection: interaction.closeSelection,
+    collapseDrawer: () => interaction.setIsDrawerOpen(false),
+    preserveSelectionForEdit: interaction.preserveSelectionForEdit,
     openTranslationDrawer: interaction.openTranslationDrawer,
     handleFetchTranslation: interaction.handleFetchTranslation,
     handleSaveWordRecord: interaction.handleSaveWordRecord,
@@ -403,6 +408,9 @@ function ReaderPane({
   lookupActionsRef.current = {
     setSelectedWord: interaction.setSelectedWord,
     clearSelection: interaction.clearSelection,
+    closeSelection: interaction.closeSelection,
+    collapseDrawer: () => interaction.setIsDrawerOpen(false),
+    preserveSelectionForEdit: interaction.preserveSelectionForEdit,
     openTranslationDrawer: interaction.openTranslationDrawer,
     handleFetchTranslation: interaction.handleFetchTranslation,
     handleSaveWordRecord: interaction.handleSaveWordRecord,
@@ -422,6 +430,10 @@ function ReaderPane({
       setSelectedWord: (word: SelectedWordData | null) =>
         lookupActionsRef.current.setSelectedWord(word),
       clearSelection: () => lookupActionsRef.current.clearSelection(),
+      closeSelection: () => lookupActionsRef.current.closeSelection(),
+      collapseDrawer: () => lookupActionsRef.current.collapseDrawer(),
+      preserveSelectionForEdit: () =>
+        lookupActionsRef.current.preserveSelectionForEdit(),
       openTranslationDrawer: (opts?: { autoFetch?: boolean }) =>
         lookupActionsRef.current.openTranslationDrawer(opts),
       handleFetchTranslation: (targetLangOverride?: string) =>
@@ -468,16 +480,20 @@ function ReaderPane({
       activeHighlight: interaction.activeHighlightForToast,
       autoPlayWord,
       isDrawerOpen: interaction.isDrawerOpen,
+      selectionSource: interaction.selectionSource,
+      canHighlight: interaction.canHighlight,
       ...stableLookupActions,
     });
   }, [
     autoPlayWord,
     interaction.activeHighlightForToast,
+    interaction.canHighlight,
     interaction.chapterWords.length,
     interaction.isDrawerOpen,
     interaction.isSelectedWordSaved,
     interaction.selectedWord,
     interaction.selectedWordRange,
+    interaction.selectionSource,
     isActiveLookupPane,
     paneId,
     stableLookupActions,
@@ -627,55 +643,33 @@ function ReaderPane({
 
   const showLineAudio = interaction.isBilingualStory || showBilingual;
 
-  const { onPointerDown: handleTextPointerDown, shouldSuppressClick } =
-    useDesktopWordDragSelect({
-      containerRef: textContainerRef,
-      onActivate: () => onActivateLookup(paneId),
-      onDragPreview: interaction.updateRangePreview,
-      onDragCommit: interaction.commitRangeSelection,
-    });
-
-  const activeSelection = useMemo<ActiveSelectionCoords | null>(() => {
-    if (!interaction.selectedWordRange) return null;
-    const startWord =
-      interaction.chapterWords[interaction.selectedWordRange[0]];
-    const endWord = interaction.chapterWords[interaction.selectedWordRange[1]];
-    if (!startWord || !endWord || startWord.pIdx !== endWord.pIdx) return null;
-    return {
-      pIdx: startWord.pIdx,
-      startWordIdx: startWord.indexInPara,
-      endWordIdx: endWord.indexInPara,
-    };
-  }, [interaction.chapterWords, interaction.selectedWordRange]);
+  useNativeTextSelection({
+    containerRef: textContainerRef,
+    enabled: Boolean(story && activeChapter),
+    selectionSource: interaction.selectionSource,
+    isDrawerOpen: interaction.isDrawerOpen,
+    hasSelection: Boolean(interaction.selectedWord),
+    onActivate: () => onActivateLookup(paneId),
+    onNativeSelect: interaction.handleNativeSelection,
+    onClearSelection: interaction.clearSelection,
+  });
 
   const handleWrappedWordClick = useCallback(
     (wordClean: string, fullParagraph: string, pIdx: number, wIdx: number) => {
-      if (shouldSuppressClick()) return;
       onActivateLookup(paneId);
       interaction.handleWordClick(wordClean, fullParagraph, pIdx, wIdx);
     },
-    [
-      interaction.handleWordClick,
-      onActivateLookup,
-      paneId,
-      shouldSuppressClick,
-    ],
+    [interaction.handleWordClick, onActivateLookup, paneId],
   );
 
   const handleWrappedHighlightClick = useCallback<
     typeof interaction.handleHighlightClick
   >(
     (highlight) => {
-      if (shouldSuppressClick()) return;
       onActivateLookup(paneId);
       interaction.handleHighlightClick(highlight);
     },
-    [
-      interaction.handleHighlightClick,
-      onActivateLookup,
-      paneId,
-      shouldSuppressClick,
-    ],
+    [interaction.handleHighlightClick, onActivateLookup, paneId],
   );
 
   const chapterWordCount = useMemo(
@@ -740,202 +734,202 @@ function ReaderPane({
       >
         {/* Pane Header */}
         <div className="shrink-0 rounded-t-xl bg-tj-bg-card/95 backdrop-blur-sm border-b border-tj-border-main px-3 py-2 phone-landscape:px-2 phone-landscape:py-1 flex flex-col gap-2 phone-landscape:gap-1">
-        <div className="flex items-center justify-between gap-2 phone-landscape:gap-1 min-w-0">
-          {/* Book Switcher */}
-          <button
-            type="button"
-            onClick={onOpenBookPicker}
-            className="min-w-0 flex-1 flex items-center gap-2 text-left rounded-lg px-2 py-1 phone-landscape:px-1.5 phone-landscape:py-0.5 hover:bg-tj-bg-recessed transition-colors cursor-pointer"
-            title="Switch book in this pane"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-sm phone-landscape:text-xs font-serif font-bold text-tj-text-main truncate">
-                  {story ? story.title : 'Loading book…'}
-                </span>
-                <ChevronDown className="w-3.5 h-3.5 text-tj-text-muted shrink-0" />
-              </div>
-              {story && (
-                <span className="inline-block text-[10px] phone-landscape:text-[9px] leading-tight font-mono text-tj-text-muted font-semibold truncate">
-                  {formatEditionBadge(story)}
-                </span>
-              )}
-            </div>
-          </button>
-
-          {/* Compact Pane Controls */}
-          <div className="flex items-center gap-1 shrink-0">
-            {story && !isLoading && activeChapter && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleToggleReadChapter}
-                  className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
-                    isSpeaking
-                      ? isPaused
-                        ? 'bg-amber-100 dark:bg-amber-955/50 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-800'
-                        : 'bg-tj-primary-light text-tj-primary border-tj-primary-border animate-pulse'
-                      : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
-                  }`}
-                  title={
-                    isSpeaking && !isPaused
-                      ? 'Pause audio'
-                      : isSpeaking && isPaused
-                        ? 'Resume audio'
-                        : `Read ${story.language} chapter aloud`
-                  }
-                >
-                  {isSpeaking && !isPaused ? (
-                    <Pause className="w-3.5 h-3.5" />
-                  ) : (
-                    <Play className="w-3.5 h-3.5" />
-                  )}
-                </button>
-
-                {isSpeaking && (
-                  <button
-                    type="button"
-                    onClick={stopSentenceQueue}
-                    className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-transparent text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
-                    title="Stop audio"
-                  >
-                    <Square className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {/* Voice Picker Popover */}
-                <div ref={voiceMenuRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setShowVoiceMenu((v) => !v)}
-                    className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
-                    title="Select voice for this pane"
-                  >
-                    <Volume2 className="w-3.5 h-3.5" />
-                  </button>
-                  {showVoiceMenu && (
-                    <div className="absolute right-0 top-full mt-1.5 z-30 w-60 bg-tj-bg-card border border-tj-border-main rounded-xl shadow-xl p-2.5 space-y-2">
-                      <span className="block text-[10px] font-mono uppercase tracking-wider font-bold text-tj-text-muted">
-                        Voice ({interaction.effectivePrimaryLanguage})
-                      </span>
-                      <select
-                        value={selectedVoiceName}
-                        onChange={(e) => {
-                          setSelectedVoiceName(e.target.value);
-                          if (isSpeaking) stopSentenceQueue();
-                          setShowVoiceMenu(false);
-                        }}
-                        className="w-full px-2 py-1.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed text-xs text-tj-text-main cursor-pointer"
-                      >
-                        {voices.map((v) => (
-                          <option key={v.name} value={v.name}>
-                            {v.name} ({v.lang})
-                          </option>
-                        ))}
-                        {voices.length === 0 && (
-                          <option value="">(Loading voices…)</option>
-                        )}
-                      </select>
-                    </div>
-                  )}
+          <div className="flex items-center justify-between gap-2 phone-landscape:gap-1 min-w-0">
+            {/* Book Switcher */}
+            <button
+              type="button"
+              onClick={onOpenBookPicker}
+              className="min-w-0 flex-1 flex items-center gap-2 text-left rounded-lg px-2 py-1 phone-landscape:px-1.5 phone-landscape:py-0.5 hover:bg-tj-bg-recessed transition-colors cursor-pointer"
+              title="Switch book in this pane"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-sm phone-landscape:text-xs font-serif font-bold text-tj-text-main truncate">
+                    {story ? story.title : 'Loading book…'}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-tj-text-muted shrink-0" />
                 </div>
+                {story && (
+                  <span className="inline-block text-[10px] phone-landscape:text-[9px] leading-tight font-mono text-tj-text-muted font-semibold truncate">
+                    {formatEditionBadge(story)}
+                  </span>
+                )}
+              </div>
+            </button>
 
-                {interaction.isBilingualStory && (
+            {/* Compact Pane Controls */}
+            <div className="flex items-center gap-1 shrink-0">
+              {story && !isLoading && activeChapter && (
+                <>
                   <button
                     type="button"
-                    onClick={() => setShowBilingual((b) => !b)}
-                    className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
-                      showBilingual
-                        ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
-                        : 'border-tj-border-main text-tj-text-muted hover:bg-tj-bg-recessed'
+                    onClick={handleToggleReadChapter}
+                    className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+                      isSpeaking
+                        ? isPaused
+                          ? 'bg-amber-100 dark:bg-amber-955/50 text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-800'
+                          : 'bg-tj-primary-light text-tj-primary border-tj-primary-border animate-pulse'
+                        : 'border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed'
                     }`}
                     title={
-                      showBilingual
-                        ? 'Hide inline translations'
-                        : 'Show inline translations'
+                      isSpeaking && !isPaused
+                        ? 'Pause audio'
+                        : isSpeaking && isPaused
+                          ? 'Resume audio'
+                          : `Read ${story.language} chapter aloud`
                     }
                   >
-                    <Languages className="w-3.5 h-3.5" />
+                    {isSpeaking && !isPaused ? (
+                      <Pause className="w-3.5 h-3.5" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5" />
+                    )}
                   </button>
-                )}
 
-                {interaction.canSwapLanguages && (
-                  <button
-                    type="button"
-                    onClick={() => setIsSwapped((s) => !s)}
-                    className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
-                      isSwapped
-                        ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
-                        : 'border-tj-border-main text-tj-text-muted hover:bg-tj-bg-recessed'
-                    }`}
-                    title="Swap primary and translation languages"
-                  >
-                    <ArrowLeftRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </>
-            )}
+                  {isSpeaking && (
+                    <button
+                      type="button"
+                      onClick={stopSentenceQueue}
+                      className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-transparent text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
+                      title="Stop audio"
+                    >
+                      <Square className="w-3.5 h-3.5" />
+                    </button>
+                  )}
 
-            <button
-              type="button"
-              onClick={onPromoteToFullView}
-              className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
-              title="Open full view of this book"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
+                  {/* Voice Picker Popover */}
+                  <div ref={voiceMenuRef} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setShowVoiceMenu((v) => !v)}
+                      className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+                      title="Select voice for this pane"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                    {showVoiceMenu && (
+                      <div className="absolute right-0 top-full mt-1.5 z-30 w-60 bg-tj-bg-card border border-tj-border-main rounded-xl shadow-xl p-2.5 space-y-2">
+                        <span className="block text-[10px] font-mono uppercase tracking-wider font-bold text-tj-text-muted">
+                          Voice ({interaction.effectivePrimaryLanguage})
+                        </span>
+                        <select
+                          value={selectedVoiceName}
+                          onChange={(e) => {
+                            setSelectedVoiceName(e.target.value);
+                            if (isSpeaking) stopSentenceQueue();
+                            setShowVoiceMenu(false);
+                          }}
+                          className="w-full px-2 py-1.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed text-xs text-tj-text-main cursor-pointer"
+                        >
+                          {voices.map((v) => (
+                            <option key={v.name} value={v.name}>
+                              {v.name} ({v.lang})
+                            </option>
+                          ))}
+                          {voices.length === 0 && (
+                            <option value="">(Loading voices…)</option>
+                          )}
+                        </select>
+                      </div>
+                    )}
+                  </div>
 
-            <button
-              type="button"
-              onClick={onClosePane}
-              className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
-              title="Close this pane"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+                  {interaction.isBilingualStory && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBilingual((b) => !b)}
+                      className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                        showBilingual
+                          ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
+                          : 'border-tj-border-main text-tj-text-muted hover:bg-tj-bg-recessed'
+                      }`}
+                      title={
+                        showBilingual
+                          ? 'Hide inline translations'
+                          : 'Show inline translations'
+                      }
+                    >
+                      <Languages className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  {interaction.canSwapLanguages && (
+                    <button
+                      type="button"
+                      onClick={() => setIsSwapped((s) => !s)}
+                      className={`h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                        isSwapped
+                          ? 'bg-tj-primary text-tj-bg-main border-tj-primary'
+                          : 'border-tj-border-main text-tj-text-muted hover:bg-tj-bg-recessed'
+                      }`}
+                      title="Swap primary and translation languages"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={onPromoteToFullView}
+                className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed flex items-center justify-center cursor-pointer"
+                title="Open full view of this book"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onClosePane}
+                className="h-7 w-7 phone-landscape:h-6 phone-landscape:w-6 rounded-lg border border-tj-border-main text-tj-text-muted hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-955/20 flex items-center justify-center cursor-pointer"
+                title="Close this pane"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
+
+          {/* Per-Pane Chapter Controls (only when Chapter Sync is OFF) */}
+          {!syncChapters && story && safeChapters.length > 0 && (
+            <div className="flex items-center justify-between gap-2 phone-landscape:gap-1 pt-1 phone-landscape:pt-0.5 border-t border-tj-border-main/60">
+              <button
+                type="button"
+                disabled={chapterIdx <= 0}
+                onClick={() => onSelectChapter(chapterIdx - 1)}
+                className="h-7 px-2 phone-landscape:h-6 phone-landscape:px-1.5 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline phone-landscape:hidden">
+                  Prev
+                </span>
+              </button>
+              <select
+                value={Math.min(chapterIdx, safeChapters.length - 1)}
+                onChange={(e) => onSelectChapter(parseInt(e.target.value, 10))}
+                aria-label={`Select chapter for ${story.title}`}
+                className="flex-1 min-w-0 px-2 py-1 phone-landscape:py-0.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-medium text-tj-text-main truncate cursor-pointer"
+              >
+                {safeChapters.map((ch, idx) => (
+                  <option key={ch.chapterNumber} value={idx}>
+                    Ch {ch.chapterNumber}: {ch.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={chapterIdx >= safeChapters.length - 1}
+                onClick={() => onSelectChapter(chapterIdx + 1)}
+                className="h-7 px-2 phone-landscape:h-6 phone-landscape:px-1.5 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+              >
+                <span className="hidden sm:inline phone-landscape:hidden">
+                  Next
+                </span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
-
-        {/* Per-Pane Chapter Controls (only when Chapter Sync is OFF) */}
-        {!syncChapters && story && safeChapters.length > 0 && (
-          <div className="flex items-center justify-between gap-2 phone-landscape:gap-1 pt-1 phone-landscape:pt-0.5 border-t border-tj-border-main/60">
-            <button
-              type="button"
-              disabled={chapterIdx <= 0}
-              onClick={() => onSelectChapter(chapterIdx - 1)}
-              className="h-7 px-2 phone-landscape:h-6 phone-landscape:px-1.5 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline phone-landscape:hidden">
-                Prev
-              </span>
-            </button>
-            <select
-              value={Math.min(chapterIdx, safeChapters.length - 1)}
-              onChange={(e) => onSelectChapter(parseInt(e.target.value, 10))}
-              aria-label={`Select chapter for ${story.title}`}
-              className="flex-1 min-w-0 px-2 py-1 phone-landscape:py-0.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-medium text-tj-text-main truncate cursor-pointer"
-            >
-              {safeChapters.map((ch, idx) => (
-                <option key={ch.chapterNumber} value={idx}>
-                  Ch {ch.chapterNumber}: {ch.title}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={chapterIdx >= safeChapters.length - 1}
-              onClick={() => onSelectChapter(chapterIdx + 1)}
-              className="h-7 px-2 phone-landscape:h-6 phone-landscape:px-1.5 rounded-lg border border-tj-border-main text-xs text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
-            >
-              <span className="hidden sm:inline phone-landscape:hidden">
-                Next
-              </span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
 
         {/* Inner padded content wrapper below full-width Pane Header */}
         <div
@@ -943,400 +937,373 @@ function ReaderPane({
             isActiveLookupPane && interaction.isDrawerOpen ? 'pb-56' : 'pb-12'
           }`}
         >
-        {isLoading || !story ? (
-          <div className="flex flex-col items-center justify-center h-full min-h-[240px] gap-3 text-tj-text-muted">
-            <Loader2 className="w-6 h-6 animate-spin text-tj-primary" />
-            <p className="text-xs font-medium">Loading book…</p>
-          </div>
-        ) : isMissingChapter ? (
-          <div className="flex flex-col items-center justify-center text-center h-full min-h-[240px] px-4 space-y-4">
-            <div className="p-3 rounded-2xl bg-tj-bg-recessed border border-tj-border-main text-tj-text-muted">
-              <BookOpen className="w-7 h-7" />
+          {isLoading || !story ? (
+            <div className="flex flex-col items-center justify-center h-full min-h-[240px] gap-3 text-tj-text-muted">
+              <Loader2 className="w-6 h-6 animate-spin text-tj-primary" />
+              <p className="text-xs font-medium">Loading book…</p>
             </div>
-            <div className="space-y-1 max-w-sm">
-              <h3 className="text-sm font-bold text-tj-text-main">
-                Chapter {chapterIdx + 1} isn&apos;t available in this book yet
-              </h3>
-              <p className="text-xs text-tj-text-muted">
-                This edition currently has {safeChapters.length} of{' '}
-                {story.totalChapters} chapters.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {story.sourceStoryId &&
-                onContinueConversion &&
-                safeChapters.length < story.totalChapters && (
+          ) : isMissingChapter ? (
+            <div className="flex flex-col items-center justify-center text-center h-full min-h-[240px] px-4 space-y-4">
+              <div className="p-3 rounded-2xl bg-tj-bg-recessed border border-tj-border-main text-tj-text-muted">
+                <BookOpen className="w-7 h-7" />
+              </div>
+              <div className="space-y-1 max-w-sm">
+                <h3 className="text-sm font-bold text-tj-text-main">
+                  Chapter {chapterIdx + 1} isn&apos;t available in this book yet
+                </h3>
+                <p className="text-xs text-tj-text-muted">
+                  This edition currently has {safeChapters.length} of{' '}
+                  {story.totalChapters} chapters.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {story.sourceStoryId &&
+                  onContinueConversion &&
+                  safeChapters.length < story.totalChapters && (
+                    <button
+                      type="button"
+                      onClick={() => void onContinueConversion(story)}
+                      className="px-4 py-2 rounded-xl bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Continue Converting</span>
+                    </button>
+                  )}
+                {syncChapters && onUnlockChapterSync && (
                   <button
                     type="button"
-                    onClick={() => void onContinueConversion(story)}
-                    className="px-4 py-2 rounded-xl bg-tj-primary hover:bg-tj-primary-hover text-tj-bg-main text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    onClick={onUnlockChapterSync}
+                    className="px-4 py-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed hover:bg-tj-bg-card text-xs font-semibold text-tj-text-main flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Continue Converting</span>
+                    <Unlink2 className="w-3.5 h-3.5" />
+                    <span>Unlock Chapter Sync</span>
                   </button>
                 )}
-              {syncChapters && onUnlockChapterSync && (
-                <button
-                  type="button"
-                  onClick={onUnlockChapterSync}
-                  className="px-4 py-2 rounded-xl border border-tj-border-main bg-tj-bg-recessed hover:bg-tj-bg-card text-xs font-semibold text-tj-text-main flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Unlink2 className="w-3.5 h-3.5" />
-                  <span>Unlock Chapter Sync</span>
-                </button>
-              )}
+              </div>
             </div>
-          </div>
-        ) : activeChapter ? (
-          <div className="max-w-2xl mx-auto">
-            {/* Progress bar */}
-            {story.totalChapters > 0 && (
-              <div className="h-0.5 w-full bg-tj-bg-recessed rounded-full overflow-hidden mb-4 phone-landscape:mb-2">
-                <div
-                  className="h-full bg-tj-tertiary transition-all duration-300"
-                  style={{
-                    width: `${Math.round(((chapterIdx + 1) / story.totalChapters) * 100)}%`,
-                  }}
-                />
-              </div>
-            )}
+          ) : activeChapter ? (
+            <div className="max-w-2xl mx-auto">
+              {/* Progress bar */}
+              {story.totalChapters > 0 && (
+                <div className="h-0.5 w-full bg-tj-bg-recessed rounded-full overflow-hidden mb-4 phone-landscape:mb-2">
+                  <div
+                    className="h-full bg-tj-tertiary transition-all duration-300"
+                    style={{
+                      width: `${Math.round(((chapterIdx + 1) / story.totalChapters) * 100)}%`,
+                    }}
+                  />
+                </div>
+              )}
 
-            {/* Chapter Heading */}
-            <div className="mb-5 phone-landscape:mb-2.5">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-tj-text-muted font-bold mb-1">
-                Chapter {activeChapter.chapterNumber} of {story.totalChapters}
+              {/* Chapter Heading */}
+              <div className="mb-5 phone-landscape:mb-2.5">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-tj-text-muted font-bold mb-1">
+                  Chapter {activeChapter.chapterNumber} of {story.totalChapters}
+                </div>
+                <h2
+                  lang={getLanguageCodeFromName(
+                    interaction.effectivePrimaryLanguage,
+                  )}
+                  className="text-xl sm:text-2xl phone-landscape:text-base font-medium font-serif text-tj-text-main tracking-tight leading-snug break-words"
+                >
+                  {activeChapter.title}
+                </h2>
+                <div className="h-0.5 w-10 bg-tj-tertiary mt-2.5 phone-landscape:mt-1.5" />
               </div>
-              <h2
+
+              {/* Paragraphs */}
+              <section
+                ref={textContainerRef}
                 lang={getLanguageCodeFromName(
                   interaction.effectivePrimaryLanguage,
                 )}
-                className="text-xl sm:text-2xl phone-landscape:text-base font-medium font-serif text-tj-text-main tracking-tight leading-snug break-words"
+                className={`${paragraphSpacingClass} relative select-text ${useSerif ? 'font-serif' : 'font-sans'}`}
+                style={{
+                  fontSize: `${fontSize}px`,
+                  lineHeight: primaryLineHeight,
+                }}
               >
-                {activeChapter.title}
-              </h2>
-              <div className="h-0.5 w-10 bg-tj-tertiary mt-2.5 phone-landscape:mt-1.5" />
-            </div>
-
-            {/* Paragraphs */}
-            <section
-              ref={textContainerRef}
-              lang={getLanguageCodeFromName(
-                interaction.effectivePrimaryLanguage,
-              )}
-              onPointerDown={handleTextPointerDown}
-              className={`${paragraphSpacingClass} relative reader-interactive-text ${useSerif ? 'font-serif' : 'font-sans'}`}
-              style={{
-                fontSize: `${fontSize}px`,
-                lineHeight: primaryLineHeight,
-              }}
-            >
-              {interaction.effectiveDisplayParagraphs.map((dp, idx) => {
-                const startWord = interaction.selectedWordRange
-                  ? interaction.chapterWords[interaction.selectedWordRange[0]]
-                  : undefined;
-                const endWord = interaction.selectedWordRange
-                  ? interaction.chapterWords[interaction.selectedWordRange[1]]
-                  : undefined;
-                const isActiveParagraph =
-                  startWord !== undefined && startWord.pIdx === idx;
-                const activeWordRangeInPara: [number, number] | null =
-                  isActiveParagraph && startWord && endWord
-                    ? [startWord.indexInPara, endWord.indexInPara]
-                    : null;
-                const paraHighlights = getHighlightsForParagraph(
-                  chapterIdx,
-                  idx,
-                );
-
-                const isSpeakingThisParaPrimary =
-                  (isSpeaking || isPaused) &&
-                  activeParagraphIndex === idx &&
-                  activeSpeechType !== 'translation';
-                const isSpeakingThisParaTranslation =
-                  (isSpeaking || isPaused) &&
-                  activeParagraphIndex === idx &&
-                  activeSpeechType === 'translation';
-
-                const activeSentence =
-                  isSpeakingThisParaPrimary && currentSentenceIndex !== null
-                    ? interaction.chapterSentences[currentSentenceIndex]
+                {interaction.effectiveDisplayParagraphs.map((dp, idx) => {
+                  const startWord = interaction.selectedWordRange
+                    ? interaction.chapterWords[interaction.selectedWordRange[0]]
                     : undefined;
+                  const endWord = interaction.selectedWordRange
+                    ? interaction.chapterWords[interaction.selectedWordRange[1]]
+                    : undefined;
+                  const isActiveParagraph =
+                    startWord !== undefined && startWord.pIdx === idx;
+                  const activeWordRangeInPara: [number, number] | null =
+                    isActiveParagraph && startWord && endWord
+                      ? [startWord.indexInPara, endWord.indexInPara]
+                      : null;
+                  const paraHighlights = getHighlightsForParagraph(
+                    chapterIdx,
+                    idx,
+                  );
 
-                const activeSentenceRange = activeSentence
-                  ? {
-                      startChar: activeSentence.startChar,
-                      endChar: activeSentence.endChar,
-                    }
-                  : null;
+                  const isSpeakingThisParaPrimary =
+                    (isSpeaking || isPaused) &&
+                    activeParagraphIndex === idx &&
+                    activeSpeechType !== 'translation';
+                  const isSpeakingThisParaTranslation =
+                    (isSpeaking || isPaused) &&
+                    activeParagraphIndex === idx &&
+                    activeSpeechType === 'translation';
 
-                return (
-                  <div
-                    key={`${story.id}-ch${chapterIdx}-${dp.original.slice(0, 24)}-${dp.original.length}`}
-                    id={`${paneId}-para-container-${idx}`}
-                    className="space-y-2 mb-5 relative"
-                  >
-                    {showLineAudio ? (
-                      <div className="flex items-start gap-2.5">
-                        <div className="flex-1 min-w-0">
-                          <InteractiveParagraph
-                            idPrefix={`${paneId}-`}
-                            paragraphText={dp.original}
-                            pIdx={idx}
-                            language={interaction.effectivePrimaryLanguage}
-                            handleWordClick={handleWrappedWordClick}
-                            isBilingual={showBilingual}
-                            glossaryWordsSet={interaction.glossaryWordsSet}
-                            savedWordsSet={interaction.savedWordsSet}
-                            activeWordRangeInPara={activeWordRangeInPara}
-                            activeSentenceRange={activeSentenceRange}
-                            alignment={alignment}
-                            highlights={paraHighlights}
-                            onHighlightClick={handleWrappedHighlightClick}
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handlePlayParagraph(idx, isSpeakingThisParaPrimary)
-                          }
-                          className={`mt-1 p-1.5 rounded-lg cursor-pointer transition-colors shrink-0 ${
-                            isSpeakingThisParaPrimary && !isPaused
-                              ? 'text-tj-success bg-[#e2ece3] dark:bg-[#28362b]'
-                              : 'text-tj-text-muted hover:text-tj-success hover:bg-tj-bg-recessed'
-                          }`}
-                          title="Play paragraph audio"
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ) : (
-                      <InteractiveParagraph
-                        idPrefix={`${paneId}-`}
-                        paragraphText={dp.original}
-                        pIdx={idx}
-                        language={interaction.effectivePrimaryLanguage}
-                        handleWordClick={handleWrappedWordClick}
-                        isBilingual={showBilingual}
-                        glossaryWordsSet={interaction.glossaryWordsSet}
-                        savedWordsSet={interaction.savedWordsSet}
-                        activeWordRangeInPara={activeWordRangeInPara}
-                        activeSentenceRange={activeSentenceRange}
-                        alignment={alignment}
-                        highlights={paraHighlights}
-                        onHighlightClick={handleWrappedHighlightClick}
-                      />
-                    )}
+                  const activeSentence =
+                    isSpeakingThisParaPrimary && currentSentenceIndex !== null
+                      ? interaction.chapterSentences[currentSentenceIndex]
+                      : undefined;
 
-                    {showBilingual &&
-                      dp.translation &&
-                      (showLineAudio ? (
+                  const activeSentenceRange = activeSentence
+                    ? {
+                        startChar: activeSentence.startChar,
+                        endChar: activeSentence.endChar,
+                      }
+                    : null;
+
+                  return (
+                    <div
+                      key={`${story.id}-ch${chapterIdx}-${dp.original.slice(0, 24)}-${dp.original.length}`}
+                      id={`${paneId}-para-container-${idx}`}
+                      className="space-y-2 mb-5 relative"
+                    >
+                      {showLineAudio ? (
                         <div className="flex items-start gap-2.5">
                           <div className="flex-1 min-w-0">
-                            <p
-                              lang={getLanguageCodeFromName(
-                                interaction.effectiveTranslationLanguage,
-                              )}
-                              translate="yes"
-                              style={{
-                                fontSize: `${fontSize}px`,
-                                lineHeight: translationLineHeight,
-                              }}
-                              className="text-tj-text-muted pl-3.5 border-l-2 border-tj-border-main select-text"
-                            >
-                              {dp.translation}
-                            </p>
+                            <InteractiveParagraph
+                              idPrefix={`${paneId}-`}
+                              paragraphText={dp.original}
+                              pIdx={idx}
+                              language={interaction.effectivePrimaryLanguage}
+                              handleWordClick={handleWrappedWordClick}
+                              isBilingual={showBilingual}
+                              glossaryWordsSet={interaction.glossaryWordsSet}
+                              savedWordsSet={interaction.savedWordsSet}
+                              activeWordRangeInPara={
+                                interaction.selectionSource === 'native'
+                                  ? null
+                                  : activeWordRangeInPara
+                              }
+                              activeSentenceRange={activeSentenceRange}
+                              alignment={alignment}
+                              highlights={paraHighlights}
+                              onHighlightClick={handleWrappedHighlightClick}
+                            />
                           </div>
                           <button
                             type="button"
                             onClick={() =>
-                              handlePlayTranslation(
+                              handlePlayParagraph(
                                 idx,
-                                dp.translation ?? '',
-                                isSpeakingThisParaTranslation,
+                                isSpeakingThisParaPrimary,
                               )
                             }
                             className={`mt-1 p-1.5 rounded-lg cursor-pointer transition-colors shrink-0 ${
-                              isSpeakingThisParaTranslation && !isPaused
+                              isSpeakingThisParaPrimary && !isPaused
                                 ? 'text-tj-success bg-[#e2ece3] dark:bg-[#28362b]'
                                 : 'text-tj-text-muted hover:text-tj-success hover:bg-tj-bg-recessed'
                             }`}
-                            title="Play translation audio"
+                            title="Play paragraph audio"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ) : (
-                        <p
-                          lang={getLanguageCodeFromName(
-                            interaction.effectiveTranslationLanguage,
-                          )}
-                          translate="yes"
-                          style={{
-                            fontSize: `${fontSize}px`,
-                            lineHeight: translationLineHeight,
-                          }}
-                          className="text-tj-text-muted pl-3.5 border-l-2 border-tj-border-main select-text"
-                        >
-                          {dp.translation}
-                        </p>
-                      ))}
-                  </div>
-                );
-              })}
+                        <InteractiveParagraph
+                          idPrefix={`${paneId}-`}
+                          paragraphText={dp.original}
+                          pIdx={idx}
+                          language={interaction.effectivePrimaryLanguage}
+                          handleWordClick={handleWrappedWordClick}
+                          isBilingual={showBilingual}
+                          glossaryWordsSet={interaction.glossaryWordsSet}
+                          savedWordsSet={interaction.savedWordsSet}
+                          activeWordRangeInPara={
+                            interaction.selectionSource === 'native'
+                              ? null
+                              : activeWordRangeInPara
+                          }
+                          activeSentenceRange={activeSentenceRange}
+                          alignment={alignment}
+                          highlights={paraHighlights}
+                          onHighlightClick={handleWrappedHighlightClick}
+                        />
+                      )}
 
-              <TextSelectionOverlay
-                containerRef={textContainerRef}
-                scrollContainerRef={scrollContainerRef}
-                activeSelection={activeSelection}
-                selectedWord={interaction.selectedWord}
-                languageCode={getLanguageCodeFromName(
-                  interaction.effectivePrimaryLanguage,
-                )}
-                activeHighlight={interaction.activeHighlightForToast}
-                isDrawerOpen={interaction.isDrawerOpen}
-                showPill={isActiveLookupPane && !interaction.isDrawerOpen}
-                currentUser={currentUser}
-                isOnline={isOnline}
-                repositionDeps={[
-                  fontSize,
-                  lineSpacing,
-                  alignment,
-                  showBilingual,
-                  isSwapped,
-                  chapterIdx,
-                  story.id,
-                ]}
-                onDragPreview={interaction.updateRangePreview}
-                onDragCommit={interaction.commitRangeSelection}
-                onSelectHighlightColor={interaction.handleToastHighlightColor}
-                onSaveHighlightNote={interaction.handleToastHighlightNote}
-                onDeleteHighlight={interaction.handleToastDeleteHighlight}
-                onPlayWord={handlePlayWordWithFocus}
-                onResumeChapterFromWord={handleResumeChapterFromWord}
-                onTranslate={() => {
-                  onActivateLookup(paneId);
-                  interaction.openTranslationDrawer({ autoFetch: true });
-                }}
-                onOpenAuth={onOpenAuth}
-                onClearSelection={interaction.clearSelection}
-              />
-            </section>
+                      {showBilingual &&
+                        dp.translation &&
+                        (showLineAudio ? (
+                          <div className="flex items-start gap-2.5">
+                            <div className="flex-1 min-w-0">
+                              <p
+                                lang={getLanguageCodeFromName(
+                                  interaction.effectiveTranslationLanguage,
+                                )}
+                                translate="yes"
+                                style={{
+                                  fontSize: `${fontSize}px`,
+                                  lineHeight: translationLineHeight,
+                                }}
+                                className="text-tj-text-muted pl-3.5 border-l-2 border-tj-border-main select-text"
+                              >
+                                {dp.translation}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handlePlayTranslation(
+                                  idx,
+                                  dp.translation ?? '',
+                                  isSpeakingThisParaTranslation,
+                                )
+                              }
+                              className={`mt-1 p-1.5 rounded-lg cursor-pointer transition-colors shrink-0 ${
+                                isSpeakingThisParaTranslation && !isPaused
+                                  ? 'text-tj-success bg-[#e2ece3] dark:bg-[#28362b]'
+                                  : 'text-tj-text-muted hover:text-tj-success hover:bg-tj-bg-recessed'
+                              }`}
+                              title="Play translation audio"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <p
+                            lang={getLanguageCodeFromName(
+                              interaction.effectiveTranslationLanguage,
+                            )}
+                            translate="yes"
+                            style={{
+                              fontSize: `${fontSize}px`,
+                              lineHeight: translationLineHeight,
+                            }}
+                            className="text-tj-text-muted pl-3.5 border-l-2 border-tj-border-main select-text"
+                          >
+                            {dp.translation}
+                          </p>
+                        ))}
+                    </div>
+                  );
+                })}
+              </section>
 
-            {/* Collapsible Questions */}
-            {hasChapterQuestions(activeChapter.questions) && (
-              <details className="mt-6 rounded-xl border border-tj-border-main bg-tj-bg-recessed/40">
-                <summary className="px-4 py-2.5 text-xs font-bold text-tj-text-main cursor-pointer select-none">
-                  Comprehension Questions
-                </summary>
-                <div className="px-3 pb-3">
-                  <ChapterQuestions
-                    questions={activeChapter.questions}
-                    chapterNumber={activeChapter.chapterNumber}
-                    language={story.language}
-                    cefrLevel={story.cefrLevel}
-                    showBilingual={
-                      interaction.isBilingualStory && showBilingual
-                    }
-                    handlePlayWord={handlePlayWordWithFocus}
-                    fontSize={fontSize}
-                  />
-                </div>
-              </details>
-            )}
-
-            {/* Collapsible Glossary */}
-            {activeChapter.vocabulary &&
-              activeChapter.vocabulary.length > 0 && (
-                <details className="mt-4 rounded-xl border border-tj-border-main bg-tj-bg-recessed/40">
+              {/* Collapsible Questions */}
+              {hasChapterQuestions(activeChapter.questions) && (
+                <details className="mt-6 rounded-xl border border-tj-border-main bg-tj-bg-recessed/40">
                   <summary className="px-4 py-2.5 text-xs font-bold text-tj-text-main cursor-pointer select-none">
-                    Vocabulary Glossary ({activeChapter.vocabulary.length})
+                    Comprehension Questions
                   </summary>
                   <div className="px-3 pb-3">
-                    <VocabGlossary
-                      vocabulary={activeChapter.vocabulary}
+                    <ChapterQuestions
+                      questions={activeChapter.questions}
+                      chapterNumber={activeChapter.chapterNumber}
                       language={story.language}
+                      cefrLevel={story.cefrLevel}
+                      showBilingual={
+                        interaction.isBilingualStory && showBilingual
+                      }
                       handlePlayWord={handlePlayWordWithFocus}
                       fontSize={fontSize}
-                      onSaveWord={onSaveWord}
-                      onRemoveWord={onRemoveWord}
-                      savedWordsSet={interaction.savedWordsSet}
                     />
                   </div>
                 </details>
               )}
 
-            {/* Bottom Chapter Navigation */}
-            {(() => {
-              const totalNavChapters =
-                syncChapters && syncedTotalChapters
-                  ? syncedTotalChapters
-                  : safeChapters.length;
-              if (totalNavChapters <= 1) return null;
-              const handleBottomSelectChapter = (idx: number) => {
-                if (syncChapters && onSelectSyncedChapter) {
-                  onSelectSyncedChapter(idx);
-                } else {
-                  onSelectChapter(idx);
-                }
-              };
-              return (
-                <div className="mt-6 pt-4 border-t border-tj-border-main flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={chapterIdx <= 0}
-                    onClick={() => handleBottomSelectChapter(chapterIdx - 1)}
-                    className="h-8 px-2.5 rounded-lg border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
-                    title="Previous chapter"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Prev</span>
-                  </button>
-                  <select
-                    value={Math.min(chapterIdx, totalNavChapters - 1)}
-                    onChange={(e) =>
-                      handleBottomSelectChapter(
-                        Number.parseInt(e.target.value, 10),
-                      )
-                    }
-                    aria-label={`Select chapter for ${story.title}`}
-                    className="flex-1 min-w-0 max-w-[260px] h-8 px-2.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-semibold text-tj-text-main truncate cursor-pointer"
-                  >
-                    {Array.from({ length: totalNavChapters }, (_, idx) => {
-                      const ch = safeChapters[idx];
-                      const label = ch
-                        ? `Ch ${ch.chapterNumber}: ${ch.title}`
-                        : `Chapter ${idx + 1}`;
-                      return (
-                        <option
-                          key={ch?.chapterNumber ?? `ch-${idx + 1}`}
-                          value={idx}
-                        >
-                          {label}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={chapterIdx >= totalNavChapters - 1}
-                    onClick={() => handleBottomSelectChapter(chapterIdx + 1)}
-                    className="h-8 px-2.5 rounded-lg border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
-                    title="Next chapter"
-                  >
-                    <span>Next</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              );
-            })()}
+              {/* Collapsible Glossary */}
+              {activeChapter.vocabulary &&
+                activeChapter.vocabulary.length > 0 && (
+                  <details className="mt-4 rounded-xl border border-tj-border-main bg-tj-bg-recessed/40">
+                    <summary className="px-4 py-2.5 text-xs font-bold text-tj-text-main cursor-pointer select-none">
+                      Vocabulary Glossary ({activeChapter.vocabulary.length})
+                    </summary>
+                    <div className="px-3 pb-3">
+                      <VocabGlossary
+                        vocabulary={activeChapter.vocabulary}
+                        language={story.language}
+                        handlePlayWord={handlePlayWordWithFocus}
+                        fontSize={fontSize}
+                        onSaveWord={onSaveWord}
+                        onRemoveWord={onRemoveWord}
+                        savedWordsSet={interaction.savedWordsSet}
+                      />
+                    </div>
+                  </details>
+                )}
 
-            {/* Footer Word Count */}
-            <div className="mt-4 pt-3 border-t border-tj-border-main/60 flex items-center justify-between text-[11px] text-tj-text-muted font-mono">
-              <span>Click any word to listen &amp; translate</span>
-              <span>{chapterWordCount} words</span>
+              {/* Bottom Chapter Navigation */}
+              {(() => {
+                const totalNavChapters =
+                  syncChapters && syncedTotalChapters
+                    ? syncedTotalChapters
+                    : safeChapters.length;
+                if (totalNavChapters <= 1) return null;
+                const handleBottomSelectChapter = (idx: number) => {
+                  if (syncChapters && onSelectSyncedChapter) {
+                    onSelectSyncedChapter(idx);
+                  } else {
+                    onSelectChapter(idx);
+                  }
+                };
+                return (
+                  <div className="mt-6 pt-4 border-t border-tj-border-main flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={chapterIdx <= 0}
+                      onClick={() => handleBottomSelectChapter(chapterIdx - 1)}
+                      className="h-8 px-2.5 rounded-lg border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                      title="Previous chapter"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Prev</span>
+                    </button>
+                    <select
+                      value={Math.min(chapterIdx, totalNavChapters - 1)}
+                      onChange={(e) =>
+                        handleBottomSelectChapter(
+                          Number.parseInt(e.target.value, 10),
+                        )
+                      }
+                      aria-label={`Select chapter for ${story.title}`}
+                      className="flex-1 min-w-0 max-w-[260px] h-8 px-2.5 rounded-lg border border-tj-border-main bg-tj-bg-recessed/60 text-xs font-semibold text-tj-text-main truncate cursor-pointer"
+                    >
+                      {Array.from({ length: totalNavChapters }, (_, idx) => {
+                        const ch = safeChapters[idx];
+                        const label = ch
+                          ? `Ch ${ch.chapterNumber}: ${ch.title}`
+                          : `Chapter ${idx + 1}`;
+                        return (
+                          <option
+                            key={ch?.chapterNumber ?? `ch-${idx + 1}`}
+                            value={idx}
+                          >
+                            {label}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={chapterIdx >= totalNavChapters - 1}
+                      onClick={() => handleBottomSelectChapter(chapterIdx + 1)}
+                      className="h-8 px-2.5 rounded-lg border border-tj-border-main text-xs font-semibold text-tj-text-muted hover:text-tj-text-main hover:bg-tj-bg-recessed disabled:opacity-35 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                      title="Next chapter"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })()}
+
+              {/* Footer Word Count */}
+              <div className="mt-4 pt-3 border-t border-tj-border-main/60 flex items-center justify-between text-[11px] text-tj-text-muted font-mono">
+                <span>Click any word to listen &amp; translate</span>
+                <span>{chapterWordCount} words</span>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
         </div>
       </div>
     </div>

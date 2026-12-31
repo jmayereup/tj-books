@@ -26,6 +26,7 @@ import {
 } from 'react';
 import { FREE_MODEL_IDS } from '../constants/models';
 import { useChapterWordInteraction } from '../hooks/useChapterWordInteraction';
+import { useNativeTextSelection } from '../hooks/useNativeTextSelection';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { useStoryHighlights } from '../hooks/useStoryHighlights';
 import { useAuthStore } from '../store/authStore';
@@ -58,10 +59,6 @@ import FloatingMediaControls from './reader/FloatingMediaControls';
 import InteractiveParagraph from './reader/InteractiveParagraph';
 import NarrativeMaintenancePanel from './reader/NarrativeMaintenancePanel';
 import PreferredLanguageModal from './reader/PreferredLanguageModal';
-import TextSelectionOverlay, {
-  type ActiveSelectionCoords,
-  useDesktopWordDragSelect,
-} from './reader/TextSelectionOverlay';
 import TranslationToast from './reader/TranslationToast';
 import TTSToolbar from './reader/TTSToolbar';
 import VocabGlossary from './reader/VocabGlossary';
@@ -529,12 +526,14 @@ export default function ReaderPanel({
     selectedWord,
     setSelectedWord,
     selectedWordRange,
+    selectionSource,
+    canHighlight,
     isDrawerOpen,
+    setIsDrawerOpen,
     openTranslationDrawer,
     getPhraseFromRange,
-    updateRangePreview,
-    commitRangeSelection,
     handleWordClick: rawHandleWordClick,
+    handleNativeSelection,
     handleHighlightClick: rawHandleHighlightClick,
     handleNavigatePrev,
     handleNavigateNext,
@@ -547,44 +546,35 @@ export default function ReaderPanel({
     handleRemoveWordRecord,
     isSelectedWordSaved,
     clearSelection,
+    closeSelection,
+    preserveSelectionForEdit,
   } = interaction;
-
-  const { onPointerDown: handleTextPointerDown, shouldSuppressClick } =
-    useDesktopWordDragSelect({
-      containerRef: textContainerRef,
-      onDragPreview: updateRangePreview,
-      onDragCommit: commitRangeSelection,
-    });
-
-  const activeSelection = useMemo<ActiveSelectionCoords | null>(() => {
-    if (!selectedWordRange) return null;
-    const startWord = chapterWords[selectedWordRange[0]];
-    const endWord = chapterWords[selectedWordRange[1]];
-    if (!startWord || !endWord || startWord.pIdx !== endWord.pIdx) return null;
-    return {
-      pIdx: startWord.pIdx,
-      startWordIdx: startWord.indexInPara,
-      endWordIdx: endWord.indexInPara,
-    };
-  }, [chapterWords, selectedWordRange]);
 
   const handleWordClick = useCallback(
     (wordClean: string, fullParagraph: string, pIdx: number, wIdx: number) => {
-      if (shouldSuppressClick()) return;
       rawHandleWordClick(wordClean, fullParagraph, pIdx, wIdx);
     },
-    [rawHandleWordClick, shouldSuppressClick],
+    [rawHandleWordClick],
   );
 
   const handleHighlightClick = useCallback(
     (highlight: StoryHighlight, _position?: { x: number; y: number }) => {
-      if (shouldSuppressClick()) return;
       rawHandleHighlightClick(highlight);
     },
-    [rawHandleHighlightClick, shouldSuppressClick],
+    [rawHandleHighlightClick],
   );
 
   const [isEditing, setIsEditing] = useState<boolean>(false);
+
+  useNativeTextSelection({
+    containerRef: textContainerRef,
+    enabled: !isEditing,
+    selectionSource,
+    isDrawerOpen,
+    hasSelection: Boolean(selectedWord),
+    onNativeSelect: handleNativeSelection,
+    onClearSelection: clearSelection,
+  });
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
   const [isScrolledPastToolbar, setIsScrolledPastToolbar] =
     useState<boolean>(false);
@@ -1381,8 +1371,7 @@ export default function ReaderPanel({
                     <section
                       ref={textContainerRef}
                       lang={getLanguageCodeFromName(effectivePrimaryLanguage)}
-                      onPointerDown={handleTextPointerDown}
-                      className={`${paragraphSpacingClass} relative reader-interactive-text ${useSerif ? 'font-serif' : 'font-sans'}`}
+                      className={`${paragraphSpacingClass} relative select-text ${useSerif ? 'font-serif' : 'font-sans'}`}
                       style={{
                         fontSize: `${fontSize}px`,
                         lineHeight: primaryLineHeight,
@@ -1471,7 +1460,9 @@ export default function ReaderPanel({
                                     glossaryWordsSet={glossaryWordsSet}
                                     savedWordsSet={savedWordsSet}
                                     activeWordRangeInPara={
-                                      activeWordRangeInPara
+                                      selectionSource === 'native'
+                                        ? null
+                                        : activeWordRangeInPara
                                     }
                                     activeSentenceRange={activeSentenceRange}
                                     alignment={alignment}
@@ -1521,7 +1512,11 @@ export default function ReaderPanel({
                                 isBilingual={showBilingual}
                                 glossaryWordsSet={glossaryWordsSet}
                                 savedWordsSet={savedWordsSet}
-                                activeWordRangeInPara={activeWordRangeInPara}
+                                activeWordRangeInPara={
+                                  selectionSource === 'native'
+                                    ? null
+                                    : activeWordRangeInPara
+                                }
                                 activeSentenceRange={activeSentenceRange}
                                 alignment={alignment}
                                 highlights={paraHighlights}
@@ -1598,42 +1593,6 @@ export default function ReaderPanel({
                           </div>
                         );
                       })}
-
-                      <TextSelectionOverlay
-                        containerRef={textContainerRef}
-                        activeSelection={activeSelection}
-                        selectedWord={selectedWord}
-                        languageCode={getLanguageCodeFromName(
-                          effectivePrimaryLanguage,
-                        )}
-                        activeHighlight={activeHighlightForToast}
-                        isDrawerOpen={isDrawerOpen}
-                        showPill={!isDrawerOpen}
-                        currentUser={currentUser}
-                        isOnline={isOnline}
-                        repositionDeps={[
-                          fontSize,
-                          lineSpacing,
-                          alignment,
-                          columnWidth,
-                          showBilingual,
-                          isSwapped,
-                          activeChapterIndex,
-                          story.id,
-                        ]}
-                        onDragPreview={updateRangePreview}
-                        onDragCommit={commitRangeSelection}
-                        onSelectHighlightColor={handleToastHighlightColor}
-                        onSaveHighlightNote={handleToastHighlightNote}
-                        onDeleteHighlight={handleToastDeleteHighlight}
-                        onPlayWord={handlePlayWord}
-                        onResumeChapterFromWord={handleResumeChapterFromWord}
-                        onTranslate={() =>
-                          openTranslationDrawer({ autoFetch: true })
-                        }
-                        onOpenAuth={onOpenAuth}
-                        onClearSelection={clearSelection}
-                      />
                     </section>
 
                     {/* Explicit book completion section */}
@@ -2047,8 +2006,10 @@ export default function ReaderPanel({
         isOnline={isOnline}
         selectedWord={selectedWord}
         setSelectedWord={setSelectedWord}
-        isOpen={Boolean(selectedWord && isDrawerOpen)}
-        onClose={clearSelection}
+        isDrawerOpen={isDrawerOpen}
+        onOpenDrawer={openTranslationDrawer}
+        onCollapseDrawer={() => setIsDrawerOpen(false)}
+        onClose={closeSelection}
         story={story}
         currentUser={currentUser}
         handleFetchTranslation={() => {
@@ -2066,6 +2027,9 @@ export default function ReaderPanel({
         onNavigatePrev={handleNavigatePrev}
         onNavigateNext={handleNavigateNext}
         selectedWordRange={selectedWordRange}
+        selectionSource={selectionSource}
+        canHighlight={canHighlight}
+        onPreserveSelectionForEdit={preserveSelectionForEdit}
         activeHighlight={activeHighlightForToast}
         onSelectHighlightColor={handleToastHighlightColor}
         onSaveHighlightNote={handleToastHighlightNote}
