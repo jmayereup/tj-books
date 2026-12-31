@@ -228,10 +228,10 @@ export default function ToastCollapsedBar({
       )}
 
       {/* Main Action Row */}
-      <div className="flex items-center flex-wrap gap-1.5">
+      <div className="flex items-center flex-wrap gap-1 sm:gap-1.5">
         {canHighlight && onSelectHighlightColor && (
           <>
-            <div className="flex items-center gap-1.5 bg-tj-bg-recessed p-1 rounded-xl border border-tj-border-main/50">
+            <div className="flex items-center gap-1 sm:gap-1.5 bg-tj-bg-recessed p-1 rounded-xl border border-tj-border-main/50">
               {READER_HIGHLIGHT_COLORS.map((c) => {
                 const isSelected = activeHighlight?.color === c.id;
                 return (
@@ -243,7 +243,7 @@ export default function ToastCollapsedBar({
                       e.stopPropagation();
                       onSelectHighlightColor(c.id);
                     }}
-                    className={`w-6 h-6 rounded-full border ${c.dotClass} flex items-center justify-center transition-transform hover:scale-110 active:scale-95 cursor-pointer shadow-2xs ${
+                    className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full border ${c.dotClass} flex items-center justify-center transition-transform hover:scale-110 active:scale-95 cursor-pointer shadow-2xs ${
                       isSelected
                         ? 'ring-2 ring-tj-primary ring-offset-1 dark:ring-offset-tj-bg-card scale-105'
                         : ''
@@ -252,7 +252,7 @@ export default function ToastCollapsedBar({
                     aria-label={`Highlight in ${c.label}`}
                   >
                     {isSelected && (
-                      <Check className="w-3 h-3 text-slate-900 stroke-[3]" />
+                      <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-900 stroke-[3]" />
                     )}
                   </button>
                 );
@@ -265,16 +265,16 @@ export default function ToastCollapsedBar({
                     e.stopPropagation();
                     onDeleteHighlight();
                   }}
-                  className="w-6 h-6 rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer transition-colors"
+                  className="w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer transition-colors"
                   title="Remove highlight"
                   aria-label="Remove highlight"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 </button>
               )}
             </div>
 
-            <div className="w-px h-5 bg-tj-border-main mx-0.5 shrink-0" />
+            <div className="w-px h-5 bg-tj-border-main mx-0 sm:mx-0.5 shrink-0" />
           </>
         )}
 
@@ -317,7 +317,7 @@ export default function ToastCollapsedBar({
             e.stopPropagation();
             onTranslate();
           }}
-          className="h-8 px-2.5 rounded-lg bg-tj-bg-recessed text-tj-primary hover:bg-tj-primary/10 border border-tj-border-main/80 flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition-colors"
+          className="h-8 w-8 sm:w-auto sm:px-2.5 rounded-lg bg-tj-bg-recessed text-tj-primary hover:bg-tj-primary/10 border border-tj-border-main/80 flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer transition-colors"
           title={
             isOnline
               ? 'Translate and open vocabulary details'
@@ -326,7 +326,7 @@ export default function ToastCollapsedBar({
           aria-label="Translate"
         >
           <Languages className="w-4 h-4" />
-          <span>Translate</span>
+          <span className="hidden sm:inline">Translate</span>
         </button>
 
         {/* Note toggle */}
