@@ -237,6 +237,8 @@ export default function SideBySideReader({
           existing.activeHighlight === controller.activeHighlight &&
           existing.autoPlayWord === controller.autoPlayWord &&
           existing.isDrawerOpen === controller.isDrawerOpen &&
+          existing.selectionSource === controller.selectionSource &&
+          existing.canHighlight === controller.canHighlight &&
           existing.setSelectedWord === controller.setSelectedWord &&
           existing.clearSelection === controller.clearSelection &&
           existing.openTranslationDrawer === controller.openTranslationDrawer &&

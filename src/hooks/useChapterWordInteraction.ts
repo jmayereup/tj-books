@@ -338,12 +338,12 @@ export function useChapterWordInteraction({
 
   const lookupWordMetadata = useCallback(
     (phrase: string, isPhrase: boolean) => {
-      const lookupWord = phrase.toLowerCase().trim();
+      const lookupWord = phrase.replace(/\s+/g, ' ').trim().toLowerCase();
       const savedMatch = (savedVocab || []).find(
-        (v) => v.word.toLowerCase().trim() === lookupWord,
+        (v) => v.word.replace(/\s+/g, ' ').trim().toLowerCase() === lookupWord,
       );
       const glossaryMatch = (activeChapter?.vocabulary || []).find(
-        (v) => v.word.toLowerCase().trim() === lookupWord,
+        (v) => v.word.replace(/\s+/g, ' ').trim().toLowerCase() === lookupWord,
       );
 
       let translation = '';
@@ -850,6 +850,8 @@ export function useChapterWordInteraction({
         return;
       }
 
+      const targetWord = selectedWord.word;
+
       setSelectedWordState((prev) =>
         prev ? { ...prev, isFetching: true } : null,
       );
@@ -865,7 +867,7 @@ export function useChapterWordInteraction({
           method: 'POST',
           headers,
           body: JSON.stringify({
-            word: selectedWord.word,
+            word: targetWord,
             language: effectivePrimaryLanguage,
             context: selectedWord.context,
             targetLanguage: resolvedTargetLanguage,
@@ -890,7 +892,7 @@ export function useChapterWordInteraction({
 
         const data = await response.json();
         setSelectedWordState((prev) =>
-          prev
+          prev && prev.word === targetWord
             ? {
                 ...prev,
                 translation: data.translation || '',
@@ -898,14 +900,14 @@ export function useChapterWordInteraction({
                 definition: data.definition || '',
                 isFetching: false,
               }
-            : null,
+            : prev,
         );
       } catch (err) {
         console.error(err);
         setSelectedWordState((prev) =>
-          prev
+          prev && prev.word === targetWord
             ? { ...prev, isFetching: false, translation: 'Manual Translate' }
-            : null,
+            : prev,
         );
       }
     },
@@ -923,6 +925,9 @@ export function useChapterWordInteraction({
     (opts?: { autoFetch?: boolean }) => {
       if (selectionSource === 'native') {
         setSelectionSource('tap');
+        if (typeof window !== 'undefined') {
+          window.getSelection()?.removeAllRanges();
+        }
       }
       setIsDrawerOpen(true);
       if (
@@ -960,15 +965,18 @@ export function useChapterWordInteraction({
       return;
     }
 
+    const normalizedWord = selectedWord.word.replace(/\s+/g, ' ').trim();
+    if (!normalizedWord) return;
+
     const langCode = getLanguageCodeFromName(effectivePrimaryLanguage);
     const smartContext = limitContextToTenWords(
       selectedWord.context,
-      selectedWord.word,
+      normalizedWord,
       langCode,
     );
 
     const newVocab: VocabularyTerm = {
-      word: selectedWord.word,
+      word: normalizedWord,
       partOfSpeech: selectedWord.partOfSpeech,
       definition: `${selectedWord.translation} ${selectedWord.definition ? `- ${selectedWord.definition}` : ''}`,
       contextSentence: smartContext,
@@ -997,7 +1005,9 @@ export function useChapterWordInteraction({
 
   const isSelectedWordSaved = useMemo(() => {
     if (!selectedWord) return false;
-    return savedWordsSet.has(selectedWord.word.toLowerCase().trim());
+    return savedWordsSet.has(
+      selectedWord.word.replace(/\s+/g, ' ').trim().toLowerCase(),
+    );
   }, [selectedWord, savedWordsSet]);
 
   const handleRemoveWordRecord = useCallback(() => {

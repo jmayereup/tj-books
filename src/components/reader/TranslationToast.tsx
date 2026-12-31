@@ -56,12 +56,40 @@ export default function TranslationToast({
         <motion.div
           key="collapsed-pill"
           data-selection-ui="true"
-          initial={{ opacity: 0, y: 16, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 16, scale: 0.96 }}
-          transition={{ duration: 0.16, ease: 'easeOut' }}
-          className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 w-max max-w-[min(94vw,460px)] bg-tj-bg-card/95 backdrop-blur-md border border-tj-border-main shadow-[0_12px_32px_rgba(0,0,0,0.2)] rounded-2xl px-2.5 py-2 flex flex-col gap-1.5 select-none"
+          initial={{ opacity: 0, y: '100%' }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{
+            opacity: 0,
+            y: '100%',
+            transition: { duration: 0.18, ease: [0.4, 0, 1, 1] },
+          }}
+          transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+          drag="y"
+          dragConstraints={{ top: 0, bottom: 0 }}
+          dragElastic={{ top: 0.45, bottom: 0.6 }}
+          onDragEnd={(_event, info) => {
+            if (info.offset.y < -25 || info.velocity.y < -150) {
+              onOpenDrawer({ autoFetch: false });
+            } else if (info.offset.y > 50 || info.velocity.y > 240) {
+              onClose();
+            }
+          }}
+          className="fixed bottom-0 left-0 right-0 z-50 w-full flex flex-col bg-tj-bg-card/95 dark:bg-tj-bg-card/95 backdrop-blur-md border-t border-tj-border-main shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.1),0_-8px_10px_-6px_rgba(0,0,0,0.1)] select-none touch-pan-x"
         >
+          {/* Clickable top grab handle indicator to expand */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDrawer({ autoFetch: false });
+            }}
+            className="w-full flex items-center justify-center pt-2 pb-1.5 cursor-pointer group shrink-0"
+            title="Tap or swipe up to expand details"
+            aria-label="Expand translation drawer"
+          >
+            <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-600 transition-colors group-hover:bg-tj-primary" />
+          </button>
+
           <ToastCollapsedBar
             selectedWord={selectedWord}
             wordCount={wordCount}

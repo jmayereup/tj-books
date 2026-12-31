@@ -52,7 +52,11 @@ type AppStoriesResponse = StoriesResponse<
 >;
 
 function escapePbFilterValue(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
 }
 
 function buildWordMatchFilter(userId: string, word: string): string {

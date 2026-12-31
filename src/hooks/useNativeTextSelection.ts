@@ -63,6 +63,8 @@ export function useNativeTextSelection({
     };
 
     const evaluateSelection = () => {
+      if (isDrawerOpenRef.current) return;
+
       const sel = window.getSelection();
       if (
         !sel ||
